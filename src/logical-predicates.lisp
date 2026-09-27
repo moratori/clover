@@ -186,6 +186,12 @@
     #'collect-variables
     (literal.args literal))) 
 
+(defmethod flip-negation ((equation equation))
+  (equation
+    (not (equation.negation equation))
+    (equation.left equation)
+    (equation.right equation)))
+
 (defmethod flip-negation ((literal literal))
   (literal
     (not (literal.negation literal))
