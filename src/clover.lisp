@@ -150,7 +150,7 @@
          (deadline       (make-deadline timeout-seconds))
          (completion-cap (and timeout-seconds (* timeout-seconds 0.85)))
          (engine         :none))   ; 戦略選択時に setf。timeout 時もこの値が使われる
-    (multiple-value-bind (elapsed status supporting-info result-rrs)
+    (multiple-value-bind (elapsed status supporting-info result-rrs ordering)
         (measuring-time
           (handler-case
 
@@ -163,7 +163,7 @@
                      (call-with-budget deadline nil
                        (lambda ()
                          (%prove-equation target-equation completed-rewrite-rule-set)))
-                   (values st info completed-rewrite-rule-set)))
+                   (values st info completed-rewrite-rule-set nil)))
 
                 ;; 行2-3: 完備化(≦ min(残り, 85%)) → 書き換え(残り全部)
                 ((and target-equation premises-equation)
@@ -173,14 +173,13 @@
                        (lambda ()
                          (multi-kb-completion premises-equation
                                               *completion-giveup-threshold*)))
-                   (declare (ignore ordering))
                    (if (not flag)
                        (values :unknown (list :completion-failed) nil)
                        (multiple-value-bind (st info)
                            (call-with-budget deadline nil   ; ← 残余時間が自動で上限になる
                              (lambda ()
                                (%prove-equation target-equation completed)))
-                         (values st info completed)))))
+                         (values st info completed ordering)))))
 
                 ((and (typep target 'clause) (or (typep premises 'clause-set) (null premises)))
                  (setf engine :resolution)
@@ -198,11 +197,11 @@
                          deadline nil
                          (lambda ()
                            (%prove-clause-set clause-set)))
-                         (values st info nil))))
+                         (values st info nil nil))))
 
-                (t (values :unknown (list :not-implemented) nil)))
+                (t (values :unknown (list :not-implemented) nil nil)))
 
             (sb-ext:timeout ()
-              (values :timeout nil nil))))
-      (prove-result status engine elapsed supporting-info result-rrs))))
+              (values :timeout nil nil nil))))
+      (prove-result status engine elapsed supporting-info result-rrs ordering))))
 

@@ -70,6 +70,7 @@
         :prove-result.elapsed-seconds
         :prove-result.supporting-info
         :prove-result.completed-rewrite-rule-set
+        :prove-result.function-symbol-ordering
   ))
 (in-package :clover.types)
 
@@ -446,11 +447,12 @@
              (:conc-name prove-result.)
              (:constructor 
               prove-result 
-              (prove-status prove-engine elapsed-seconds supporting-info completed-rewrite-rule-set))) 
+              (prove-status prove-engine elapsed-seconds supporting-info completed-rewrite-rule-set function-symbol-ordering))) 
   (prove-status :unknown :type prove-status :read-only t)
   (prove-engine (error "must be required") :type prove-engine :read-only t)
   (elapsed-seconds 0 :type (real 0) :read-only t)
   (supporting-info nil :read-only t) ;; 証明の裏付けとなる情報を設定する。prove-engineの値を元に解釈する。
-  (completed-rewrite-rule-set nil :type (or null rewrite-rule-set) :read-only t))
+  (completed-rewrite-rule-set nil :type (or null rewrite-rule-set) :read-only t)
+  (function-symbol-ordering nil :type (or null function-symbol-ordering) :read-only t))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
