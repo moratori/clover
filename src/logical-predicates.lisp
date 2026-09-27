@@ -24,9 +24,11 @@
     :ground-term-p
     :identity-unifier-p
     :prohibited-unifier-set-p
+
     :occurrence-check
     :clause-length
     :collect-variables
+    :flip-negation
     ))
 (in-package :clover.logical-predicates)
 
@@ -183,4 +185,21 @@
   (mapcan
     #'collect-variables
     (literal.args literal))) 
+
+(defmethod flip-negation ((literal literal))
+  (literal
+    (not (literal.negation lit))
+    (literal.predicate lit)
+    (literal.args lit)))
+
+(defmethod flip-negation ((clause clause))
+  ;; 節を構成するリテラルの全てを単に否定するメソッド
+  ;; 本メソッドを使用した後の、論理的意味合いの解釈については要注意
+  (clause
+    (mapcar #'flip-negation (clause.literals clause))
+    (clause.parent1 clause)
+    (clause.parent2 clause)
+    (clause.unifier clause)
+    (clause.clause-type clause)
+    (clause.used-cnt clause)))
 

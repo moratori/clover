@@ -186,14 +186,7 @@
                  (setf engine :resolution)
                  (let* ((negation
                           (clause 
-                            (mapcar
-                              (lambda (lit)
-                                ;; litが等式である可能性は一応あることに留意
-                                (literal
-                                  (not (literal.negation lit))
-                                  (literal.predicate lit)
-                                  (literal.args lit)))
-                              (clause.literals target))
+                            (mapcar #'flip-negation (clause.literals target))
                             nil nil nil :conseq))
                         (clause-set
                           (if (null premises)
