@@ -18,8 +18,12 @@
         :1am)
   (:import-from :clover.clover
                 :prove)
+  (:import-from :clover.logical-predicates
+                :flip-negation)
   (:import-from :clover.parser
-                :parse-mkbtt-expression))
+                :parse-mkbtt-expression
+                :parse-premise-logical-expression
+                :parse-conseq-logical-expression))
 (in-package :clover.tests.prove)
 
 
@@ -78,7 +82,10 @@
         ;; supporting-info は各リテラルの正規形(equation)のリスト
         (is (every (lambda (e) (typep e 'equation))
                    (prove-result.supporting-info result)))
-        (is (typep (prove-result.elapsed-seconds result) '(real 0)))))
+        (is (typep (prove-result.elapsed-seconds result) '(real 0)))
+        ;; 内部で完備化した場合は、採用した記号順序が結果に返る
+        (is (typep (prove-result.function-symbol-ordering result)
+                   'function-symbol-ordering))))
 
 (test clover.tests.prove.rewriting.rrs-cache-round-trip
       ;; 1回目の prove が返した rrs を2回目の input に渡す(行1経路)。
@@ -88,7 +95,9 @@
              (second-result (prove (prove-input (%one+one=two) nil rrs nil nil))))
         (is (eq :proved (prove-result.prove-status second-result)))
         (is (eq :rewriting (prove-result.prove-engine second-result)))
-        (is (eq rrs (prove-result.completed-rewrite-rule-set second-result)))))
+        (is (eq rrs (prove-result.completed-rewrite-rule-set second-result)))
+        ;; rrs を引数でもらった経路では完備化を行わないため記号順序は不明(nil)
+        (is (null (prove-result.function-symbol-ordering second-result)))))
 
 (test clover.tests.prove.rewriting.disproved
       ;; 偽の等式 0+0=1 は決定手続きとして :disproved になる
@@ -230,6 +239,39 @@
                               hard nil 2 nil))))
         (is (eq :timeout (prove-result.prove-status result)))
         (is (eq :rewriting (prove-result.prove-engine result)))))
+
+;;; ======================================================================
+;;; パーサー往復 (repl 経路の再現)
+;;; ======================================================================
+
+(test clover.tests.prove.parser-round-trip
+      ;; repl の :DEFAULT と同じ経路: parse-conseq(反駁形を返す) → flip-negation で
+      ;; 肯定形へ復元 → prove。前提もパーサー経由で構築する(パーサーが intern する
+      ;; 実シンボルと一致させるため。テスト内で直組みした記号とは別シンボルになる)。
+      ;;
+      ;; 回帰の固定: flip-negation が equation の型を保存しないと(literal 用メソッド
+      ;; に落ちて平リテラル化すると)、equation-clause-p が偽になり書き換え経路に
+      ;; 乗らず、engine が :resolution に化けて :proved/:disproved も壊れる。
+      (let ((premises
+              (clause-set
+                (mapcar #'parse-premise-logical-expression
+                        (list "plus(x, ZERO) = x"
+                              "plus(x, s(y)) = s(plus(x, y))")))))
+        ;; 真の等式: 書き換えエンジンで :proved になること
+        (let* ((target (flip-negation
+                         (parse-conseq-logical-expression
+                           "plus(s(ZERO), s(ZERO)) = s(s(ZERO))")))
+               (result (prove (prove-input target premises nil nil nil))))
+          (is (eq :proved (prove-result.prove-status result)))
+          (is (eq :rewriting (prove-result.prove-engine result))))
+        ;; 偽の等式: 決定手続きとして :disproved になること
+        (let* ((target (flip-negation
+                         (parse-conseq-logical-expression
+                           "plus(ZERO, ZERO) = s(ZERO)")))
+               (result (prove (prove-input target premises nil nil nil))))
+          (is (eq :disproved (prove-result.prove-status result)))
+          (is (eq :rewriting (prove-result.prove-engine result))))))
+
 
 (test clover.tests.prove.timeout.not-triggered-when-fast
       ;; 十分な時間があれば timeout 指定があっても正常に :proved で返る
