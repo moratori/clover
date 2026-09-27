@@ -33,7 +33,8 @@
                        (:file "dfs")))))
                    (:module "ui"
                     :components
-                    ((:file "batch")))
+                    ((:file "batch")
+                     (:file "repl")))
                    (:file "converter")
                    (:file "clover")
                    (:file "prove")
