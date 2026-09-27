@@ -188,9 +188,9 @@
 
 (defmethod flip-negation ((literal literal))
   (literal
-    (not (literal.negation lit))
-    (literal.predicate lit)
-    (literal.args lit)))
+    (not (literal.negation literal))
+    (literal.predicate literal)
+    (literal.args literal)))
 
 (defmethod flip-negation ((clause clause))
   ;; 節を構成するリテラルの全てを単に否定するメソッド
