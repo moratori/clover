@@ -7,7 +7,6 @@
         :clover.parser
         :clover.logical-predicates
         :clover.clover
-        :clover.converter
         :clover.ui.util
         :ppcre
         )
@@ -30,6 +29,7 @@
 (defparameter *render-tree-path-name* nil
   "file path to output refutation tree")
 
+(defparameter *proof-timeout* 15)
 
 
 (defmethod %perform-command ((command (eql :SKIPP)) args))
@@ -50,6 +50,7 @@
     :set-axiom    <name>     switch the current axiomatic system to <name>
     :save-axiom   <path>     save the current axiomatic system to <path>
     :load-axiom   <path>     load axiomatic systems from <path>
+    :set-timeout  <second>   The time limit for the proof. The default value is 15 seconds.
     :set-history             keep the resolution history; automatically
                              enabled while the save-tree option is on
     :unset-history           stop keeping the resolution history
@@ -81,25 +82,6 @@
           (first (assoc name *completed-system-list* :test #'string=))))
 
 
-(defmethod prompt-and-do-completion ((equation-set equation-set) (name string))
-  (%stdout "The input was recognized as a set of equations.")
-  (when (yes-or-no-p "Do you want to run the completion algorithm? ")
-    (multiple-value-bind (flag ordering completed)
-          (start-completion equation-set *completion-giveup-threshold*)
-        (cond
-          (flag
-           (%stdout "~%The completion process succeeded:~%")
-           (%stdout "Function ordering: ~A~%~%" ordering)
-           (loop
-             :for rule :in (rewrite-rule-set.rewrite-rules
-                             (rename-for-human-readable-printing completed))
-             :do (%stdout "~A~%" rule))
-           (update-axiomatic-system name completed))
-          (t 
-           (%stdout "The completion process failed.~%"))))))
-
-
-
 (defmethod %perform-command ((command (eql :SHOW-AXIOM)) args)
   (loop
     :for (name . ax) :in *axiomatic-system-list*
@@ -127,36 +109,6 @@
      (call-next-method))
     (t 
      (%stdout "Invalid command argument: ~A~%" args))))
-
-(defmethod %perform-command ((command (eql :DEF-AXIOM)) args)
-
-  (let* ((name (first args))
-         (cnt 1) 
-         clauses)
-
-    (%stdout "Enter a single '.' to finish the definition.~%")
-    (%prompt-def cnt)
-    
-    (loop
-      :for line   = (%read-line-with-sigint-guard)
-      :while        (and line (not (string= "."
-                                           (string-trim '(#\Space #\Tab #\Newline #\Return) line))))
-      :for parsed = (handler-case 
-                        (parse-premise-logical-expression line)
-                      (expr-parse-error (con)
-                        (%stdout "Parser error: ~A~%" con)))
-      :do
-      (when parsed
-        (setf cnt (1+ cnt)
-              clauses (push parsed clauses)))
-      (%prompt-def cnt))
-
-    (let* ((cs (clause-set clauses))
-           (es (convert-to-equation-set cs)))
-      (update-axiomatic-system name cs)
-      (when es
-        (prompt-and-do-completion es name)))))
-
 
 
 (defmethod %perform-command :around ((command (eql :SET-AXIOM)) args)
@@ -187,63 +139,19 @@
      (%stdout "Invalid command argument: ~A~%" args))))
 
 
-(defmethod do-resolution ((clause-set clause-set))
-  (multiple-value-bind (depth clause-set)
-      (handler-case
-          (time (start-resolution clause-set))
-        (clover-toplevel-condition (con)
-          (%stdout "An unexpected error occurred: ~A~%" con)
-          (throw 'exit nil))
-        (condition (con)
-          (%stdout "Caught a signal: ~A~%" con)
-          (%stdout "Process canceled.~%~%")
-          (values nil nil)))
-    (cond 
-      (depth
-       (%stdout "~A under the ~A~%~%"
-                (make-bold-string "PROVABLE")
-                *current-axiomatic-system*)
-       (when *render-tree-path-name*
-         (render-refutation-tree clause-set *render-tree-path-name*))
-       (when *save-resolution-history*
-         (render-refutation-tree clause-set *standard-output*)))
-      (t
-       (%stdout "Provability is unknown under the ~A~%~%"
-                *current-axiomatic-system*)))))
-
-(defmethod do-trs ((clause clause) (rewrite-rule-set rewrite-rule-set))
-  (let* ((literals (clause.literals clause))
-         (irreducibles nil)
-         (ret
-           (every
-             (lambda (eqs)
-               (let* ((left (equation.left eqs))
-                      (right (equation.right eqs))
-                      (tmp (equation (not (equation.negation eqs))
-                                     left
-                                     right)))
-                 (multiple-value-bind (r v) (start-trs tmp rewrite-rule-set)
-                   (push v irreducibles)
-                   r)))
-             literals)))
-    (if ret
-        (progn
-          (%stdout "The equation can be ~A under the axiom ~A~%"
-                   (make-bold-string "PROVED")
-                   *current-axiomatic-system*)
-          (%stdout "~%Irreducible form under the ~A:~%"
-                   *current-axiomatic-system*)
-          (loop
-            :for each :in irreducibles
-            :do
-            (%stdout "~A~%" each)))
-        (%stdout "The equation cannot be proved under the axioms ~A~%"
-                 *current-axiomatic-system*))))
-
-
 (defmethod %perform-command ((command (eql :DEFAULT)) args)
   (let* ((line (first args))
-         (expr (parse-conseq-logical-expression line))
+
+         (expr (parse-conseq-logical-expression line)) 
+         ;; ↑
+         ;; ユーザーが入力した式(形式：P1 & P2 & ... & Pn)の
+         ;; 否定形(!P1 | !P2 | ... | Pn)が、返される。パーサーレベルでこの変換をしてしまっているのは課題。
+         (original-expr (flip-negation expr))
+         ;; ↑
+         ;; ユーザーが入力した式自体を得るために、否定を行う
+         ;; 上述のパーサーレベルの課題を解決すればこの処理は不要。
+         ;; なお、original-exprのclauseは連言を意味することに注意
+
          (axiomatic-system 
            (cdr (assoc *current-axiomatic-system*
                        *axiomatic-system-list* :test #'string=)))
@@ -253,17 +161,78 @@
          (completed
            (cdr (assoc *current-axiomatic-system*
                        *completed-system-list* :test #'string=)))
-         (is-equation (equation-clause-p expr)))
+         (input
+           (prove-input
+             original-expr
+             axiomatic-system
+             completed
+             *proof-timeout*
+             nil ;; todo: ユーザーが変えられるように
+             )))
 
     (when *render-tree-path-name*
-      (setf *save-resolution-history* t))
+      (setf *save-resolution-history* t)) 
 
     (catch 
-      'exit 
-      (if (and completed is-equation)
-          (do-trs expr completed)
-          (do-resolution 
-            (clause-set (cons expr clauses)))))))
+      'exit
+      (let* ((result
+               (handler-case
+                   (time (prove input))
+                 (clover-toplevel-condition (con)
+                   (%stdout "An unexpected error occurred: ~A~%" con)
+                   (throw 'exit nil))
+                 (condition (con)
+                   (%stdout "Caught a signal: ~A~%" con)
+                   (%stdout "Process canceled.~%~%")
+                   (throw 'exit nil))))
+             (prove-status (prove-result.prove-status result))
+             (prove-engine (prove-result.prove-engine result))
+             (supporting-info (prove-result.supporting-info result))
+             (completed-rewrite-rule-set (prove-result.completed-rewrite-rule-set result)))
+        (when (and completed-rewrite-rule-set *current-axiomatic-system*)
+          (update-axiomatic-system 
+            *current-axiomatic-system*
+            completed-rewrite-rule-set))
+        (case prove-status
+          (:proved
+           (%stdout "~A under the ~A using engine ~A~%~%" 
+                    (make-bold-string "PROVABLE")
+                    *current-axiomatic-system*
+                    prove-engine)
+           (case prove-engine
+             (:resolution
+              (when *render-tree-path-name*
+                (render-refutation-tree supporting-info *render-tree-path-name*))
+              (when *save-resolution-history*
+                (render-refutation-tree supporting-info *standard-output*)))
+             (:rewriting
+              (%stdout "~%Irreducible form under the ~A:~%"
+                       *current-axiomatic-system*)
+              (loop
+                :for each :in supporting-info
+                :do
+                (%stdout "~A~%" each)))
+             (otherwise nil)))
+          (:disproved
+           (%stdout "~A under the axioms ~A using engine ~A~%"
+                    (make-bold-string "DISPROVED")
+                   *current-axiomatic-system*
+                   prove-engine)
+           (case prove-engine
+             (:rewriting
+              (%stdout "~%Irreducible form under the ~A:~%"
+                       *current-axiomatic-system*)
+              (loop
+                :for each :in supporting-info
+                :do
+                (%stdout "~A~%" each)))))
+          (:unknown
+           (%stdout "Provability is unknown under the ~A~%~%"
+                    *current-axiomatic-system*))
+          (:timeout
+           (%stdout "The proof process was interrupted due to a timeout."))
+          (otherwise
+            (%stdout "Unexpected prove status found: ~A~%~%" prove-status)))))))
 
 
 (defmethod %perform-command :around ((command (eql :SAVE-AXIOM)) args)
@@ -292,6 +261,32 @@
       (%stdout "Save completed.~%"))))
 
 
+(defmethod %perform-command ((command (eql :DEF-AXIOM)) args)
+
+  (let* ((name (first args))
+         (cnt 1) 
+         clauses)
+
+    (%stdout "Enter a single '.' to finish the definition.~%")
+    (%prompt-def cnt)
+    
+    (loop
+      :for line   = (%read-line-with-sigint-guard)
+      :while        (and line (not (string= "."
+                                           (string-trim '(#\Space #\Tab #\Newline #\Return) line))))
+      :for parsed = (handler-case 
+                        (parse-premise-logical-expression line)
+                      (expr-parse-error (con)
+                        (%stdout "Parser error: ~A~%" con)))
+      :do
+      (when parsed
+        (setf cnt (1+ cnt)
+              clauses (push parsed clauses)))
+      (%prompt-def cnt))
+
+    (let* ((cs (clause-set clauses)))
+      (update-axiomatic-system name cs)))) 
+
 (defmethod %perform-command :around ((command (eql :LOAD-AXIOM)) args)
   (cond 
     ((and 
@@ -301,7 +296,7 @@
           (scan "[a-zA-Z0-9\.]+" (pathname-name (pathname (first args)))))
      (call-next-method))
     (t 
-     (%stdout "Invalid command argument: ~A~%" args))))
+     (%stdout "Invalid command argument: ~A~%" args)))) 
 
 (defmethod %perform-command ((command (eql :LOAD-AXIOM)) args)
   (let* ((input-fname
@@ -330,12 +325,7 @@
                       (throw 'exit nil))))))
 
             (update-axiomatic-system fname (clause-set clauses))
-            (%stdout "Load completed.~%")
-
-            (let* ((cs (clause-set clauses))
-                   (es (convert-to-equation-set cs)))
-              (when es
-                (prompt-and-do-completion es fname)))))))))
+            (%stdout "Load completed.~%")))))))
 
 
 (defmethod %perform-command :around ((command (eql :SAVE-TREE)) args)
@@ -360,6 +350,11 @@
 (defmethod %perform-command ((command (eql :unset-history)) args)
   (setf *save-resolution-history* nil))
 
+(defmethod %perform-command ((command (eql :set-timeout)) args)
+  (when (< 0 (length args))
+    (let ((sec (parse-integer (first args) :junk-allowed t)))
+      (when (and sec (< 0 sec))
+        (setf *proof-timeout* sec)))))
 
 (defun main ()
   (%perform-command :help nil)
