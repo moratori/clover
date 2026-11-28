@@ -9,7 +9,6 @@
     :literal=
   )
   (:export
-    :clause-length
     :complement-literal-p
     :has-parent-p
     :null-clause-p
@@ -19,13 +18,17 @@
     :rule-clause-p
     :fact-clause-p
     :clause-subset
+    :equation-clause-p
     :tautology-p
     :conseq-clause-p
     :ground-term-p
     :identity-unifier-p
     :prohibited-unifier-set-p
+
     :occurrence-check
+    :clause-length
     :collect-variables
+    :flip-negation
     ))
 (in-package :clover.logical-predicates)
 
@@ -53,6 +56,11 @@
 
 
 
+(defmethod equation-clause-p ((clause clause))
+  (every
+    (lambda (x)
+      (typep x 'equation))
+    (clause.literals clause)))
 
 (defmethod tautology-p ((equation equation))
   (term= (equation.left equation)
@@ -177,4 +185,27 @@
   (mapcan
     #'collect-variables
     (literal.args literal))) 
+
+(defmethod flip-negation ((equation equation))
+  (equation
+    (not (equation.negation equation))
+    (equation.left equation)
+    (equation.right equation)))
+
+(defmethod flip-negation ((literal literal))
+  (literal
+    (not (literal.negation literal))
+    (literal.predicate literal)
+    (literal.args literal)))
+
+(defmethod flip-negation ((clause clause))
+  ;; 節を構成するリテラルの全てを単に否定するメソッド
+  ;; 本メソッドを使用した後の、論理的意味合いの解釈については要注意
+  (clause
+    (mapcar #'flip-negation (clause.literals clause))
+    (clause.parent1 clause)
+    (clause.parent2 clause)
+    (clause.unifier clause)
+    (clause.clause-type clause)
+    (clause.used-cnt clause)))
 

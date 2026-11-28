@@ -1,5 +1,9 @@
 (defpackage clover.lib.parallel
   (:use :cl)
+  (:import-from
+    :bordeaux-threads
+    :thread-alive-p
+    )
   (:export
     :initialize-lparallel-kernel
     :psome/kill
@@ -28,28 +32,67 @@
   (when (search +lost-worker-warning-substring+ (princ-to-string condition))
     (muffle-warning condition)))
 
+(defun %worker-debugger-hook (condition hook)
+  (declare (ignore hook))
+  ;; 推奨B(バックストップ): ワーカースレッドでデバッガに入ると、SBCL では
+  ;; 非フォアグラウンドのため RELEASE-FOREGROUND 待ちで永久ブロックし、
+  ;; プロセス全体が固まる(再現実験で全ハングがこの型と確認済み)。
+  ;; デバッガには入らず、記録して当該ワーカーだけを abort する(lparallel が補充する)。
+  (ignore-errors
+    (format *error-output*
+            "~&clover: aborting worker on unhandled condition: ~A~%" condition)
+    (force-output *error-output*))
+  (abort))
+
 (defun %worker-context (worker-loop)
-  "make-kernel の :context フック。各ワーカースレッドのループ実行を handler-bind で包む。
-   問題の warn は『ワーカースレッド側』で signal されるため、メインスレッドの handler-bind
-   では捕捉できない。本フックはワーカーループの動的環境内(その :abort 後始末も含む)で
-   ハンドラを張るため、当該スレッドで発生する警告を捕捉・抑制できる。
-   worker-loop はワーカーが終了するまで戻らない関数で、必ず funcall する必要がある。"
+  ;; (既存の muffle に加えて) *debugger-hook* をワーカーループ全体に張る。
+  ;; タスク内のエラーは :bindings の *debug-tasks-p* nil により transfer-error で
+  ;; 提出側スレッドへ送られるため、本フックが発火するのはタスク外
+  ;; (ワーカーループ機構・補充ハンドシェイク等)の異常のみ。
   (handler-bind ((warning #'%muffle-lost-worker-warning))
-    (funcall worker-loop)))
+    (let ((*debugger-hook* #'%worker-debugger-hook))
+      (funcall worker-loop))))
+
+(defun %kernel-healthy-p (kernel)
+  ;; 推奨D: カーネルが使用可能かの判定。
+  ;;  (1) end-kernel 済みでない(alivep は end-kernel でのみ nil になる)
+  ;;  (2) 全ワーカースレッドが生存している
+  ;; (2) が必要な理由: kill-tasks 後のワーカー補充失敗(defunct)を lparallel は
+  ;; warn するだけでカーネルに検出可能なマークを残さない(replace-worker の
+  ;; :abort 節)。lparallel 内部シンボルへの依存は本関数に閉じ込める。
+  (and (lparallel.kernel::alivep kernel)
+       (every (lambda (worker)
+                (let ((thread (lparallel.kernel::thread worker)))
+                  (and thread (thread-alive-p thread))))
+              (lparallel.kernel::workers kernel))))
 
 (defun initialize-lparallel-kernel ()
-  ;; カーネルは「生成が高価, プロセス存続中に1個」という lparallel 推奨の使い方に従い、
-  ;; 既に在ればそれを再利用する(冪等)。以前は毎回 end-kernel :wait nil → make-kernel で
-  ;; 作り直していたため、(1) 呼出毎のスレッドプール再生成コスト、(2) :wait nil による
-  ;; 旧worker破棄と新worker生成の重なり(スレッド急増)、が生じていた。再利用でこれらを解消する。
+  ;; 既存カーネルが不健全(ワーカー欠損の蓄積/終了済み)なら畳んで作り直す。
+  ;; 後始末は必ず :wait nil で行うこと(推奨C)。:wait t は壊れたワーカーとの
+  ;; join で高率にハングする(再現実験 OUT-CHURN 群 6/8)。
+  (let ((kernel lparallel:*kernel*))
+    (when (and kernel (not (%kernel-healthy-p kernel)))
+      (warn "clover: unhealthy lparallel kernel detected; recreating.")
+      (ignore-errors (lparallel:end-kernel :wait nil))
+      (setf lparallel:*kernel* nil)))
   (unless lparallel:*kernel*
-    (let ((cpu-number
-            (get-number-of-processors)))
+    (let ((cpu-number (get-number-of-processors))
+          ;; 推奨A: ワーカーの出力先は「カーネル生成時点の実ストリーム」に固定する。
+          ;; 既定の :bindings は生成時の *standard-output* を継承するため、
+          ;; 文字列ストリーム束縛中に生成されると、ワーカーが非スレッドセーフな
+          ;; string-stream へ別スレッドから触る構図になる(破損の増幅要因)。
+          (worker-output *error-output*))
       (setf lparallel:*kernel*
             (lparallel:make-kernel
               (if (>= 1 cpu-number) 1 (1- cpu-number))
-              ;; kill-tasks による非勝者ワーカー破棄→補充時の警告を抑制する(後述フック)。
-              :context #'%worker-context)))))
+              :context #'%worker-context
+              ;; 推奨B(本命): タスク内の未処理エラーでワーカーがデバッガに
+              ;; 入らないようにする(lparallel 既定は t = デバッガ進入)。
+              ;; エラーは transfer-error として提出側スレッドへ送られる。
+              ;; グローバルは変更せず、ワーカーにのみ束縛する。
+              :bindings `((*standard-output* . ,worker-output)
+                          (*error-output*    . ,worker-output)
+                          (lparallel:*debug-tasks-p* . nil)))))))
 
 
 (defun psome/kill (predicate &rest sequences)

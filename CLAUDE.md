@@ -18,7 +18,9 @@ REPL・コマンドラインバッチ・ビルド済みバイナリの3形態で
 
 1. **テストコードの生成** — `tests/` 配下へのテスト追加・改善。
 2. **既存実装の疑わしい点の指摘** — バグ・健全性/停止性の懸念・規約逸脱などの調査と報告。
-3. **ユーザーの質問への応答** — コード理解・設計意図の説明など。
+3. **理論的な事項の解説** - 理論的なアルゴリズムをユーザーが正確に実装できるよう、解説を行う。
+4. **コード実装の調査・解説** — ユーザーのコード理解を助ける。
+5. **実験** - リポジトリに影響しない場所(/tmp下など）でコードを改造・動作させ、ユーザーによる実装を助ける示唆を与える。
 
 ### src/ への変更に関する原則
 
@@ -41,6 +43,15 @@ REPL・コマンドラインバッチ・ビルド済みバイナリの3形態で
   照らした"推測"は、明確に分離して報告してください。
 - 推測には「仕様確認が必要」「設計意図次第」など、確度を必ず添えてください。
 - 断定できないものを断定しないこと。最高品質とは「誤った断定をしないこと」です。
+
+## やってはいけないこと
+
+- git add, commit, pushは絶対に行わないこと
+- ユーザーの明示指示なしに `src/` を変更しないこと。
+- バグを見つけても勝手に修正しないこと（指摘にとどめる）。
+- テストを通すために実装を書き換えないこと。
+- 確度の低い推測を事実として断定しないこと。
+- `clover-test.asd` への登録を忘れた新規テストファイルを「追加済み」と扱わないこと。
 
 ## ビルドと実行
 
@@ -101,25 +112,6 @@ REPL・コマンドラインバッチ・ビルド済みバイナリの3形態で
   `function-symbol-ordering` で記号順序を与える。
 - アサーションは `(is <form>)`、例外を期待する場合は `(signals <condition> <form>)`。
 
-## 主要モジュール構成（src/）
-
-- `types.lisp` — 全データ構造（term/vterm/fterm/constant, literal, clause, equation,
-  rewrite-rule, unifier 等）の defstruct 定義。
-- `equality.lisp` — 構文的等価判定述語（`term=` `literal=` `clause=` `equation=` 等）。
-- `logical-predicates.lisp` — 出現検査 (`occurrence-check`)・節/リテラル/項に関する各種述語。
-- `canonicalization.lisp` — 変数リネーム不変な正準キー生成と `remove-duplicates-by-key`。
-- `parameters.lisp` — 全域の設定・チューニング値（`defparameter` 群）。
-- `substitute.lisp` — 単一化子の適用 (`apply-unifier` / `apply-unifier-set`)。
-- `unify.lisp` — 最汎単一化子の計算 (`find-most-general-unifier-set`)、包摂判定。
-- `resolution.lisp` — 導出原理（`:default` / `:snl` モード）。
-- `termorder.lisp` — 項順序（LPO）。完備化の向き付け・停止性の土台。
-- `rewrite.lisp` — 項書き換え (`rewrite` / `rewrite-final` / `rewrite-all-ways`)。
-- `criticalpair.lisp` — 危険対の計算。
-- `completion.lisp` — KB 完備化本体（orient/compose/collapse/deduce の推論規則）。
-- `simplify.lisp` / `rename.lisp` — 節集合の簡約・変数リネーム。
-- `search/` — 探索アルゴリズム（dfs, iddfs, astar, extractor）。
-- `ui/` — REPL・バッチ・エントリポイント。
-
 ## コーディング規約（観察された慣習）
 
 - ジェネリック関数（`defgeneric` / `defmethod`）と型ディスパッチを多用する。
@@ -128,10 +120,3 @@ REPL・コマンドラインバッチ・ビルド済みバイナリの3形態で
 - 内部専用関数には `%` プレフィックス（例 `%orient`, `%collect-disagreement-set`）。
 - エラーは `clover.conditions` の専用コンディションを `make-condition` して `error` する。
 
-## やってはいけないこと
-
-- ユーザーの明示指示なしに `src/` を変更しないこと。
-- バグを見つけても勝手に修正しないこと（指摘にとどめる）。
-- テストを通すために実装を書き換えないこと。
-- 確度の低い推測を事実として断定しないこと。
-- `clover-test.asd` への登録を忘れた新規テストファイルを「追加済み」と扱わないこと。

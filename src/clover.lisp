@@ -8,25 +8,31 @@
         :clover.types
         :clover.resolution
         :clover.logical-predicates
+        :clover.heuristics
         )
+  (:import-from :clover.lib.util
+                :measuring-time
+                :make-deadline 
+                :call-with-budget
+                )
   (:import-from :clover.equality
                 :term=
                 :term/=
                 :clause=)
-  (:import-from :alexandria
-                :median
-                :variance)
-  (:import-from :clover.unify
-                :alphabet-equivalent-p)
   (:import-from :clover.canonicalization
                 :canonical-clause-string)
   (:import-from :clover.rewrite
                 :rewrite-final)
-  (:import-from :clover.lib.parallel
-                :initialize-lparallel-kernel)
+  (:import-from :clover.multicompletion
+                :multi-kb-completion)
+  (:import-from :clover.converter
+                :convert-to-equation-set
+                )
   (:export
-    :start_resolution
-    :start_trs
+    :prove
+    :start-resolution
+    :start-trs
+    :start-completion
     ))
 (in-package :clover.clover)
 
@@ -50,44 +56,20 @@
       (mapcar #'canonical-clause-string (clause-set.clauses node))
       #'string<)))
 
-(defun %center-length (node)
-  "残り歩数の見積り = center 節に残っているリテラル数"
-  (let ((c (find-if (lambda (x) (eq :center (clause.clause-type x)))
-                    (clause-set.clauses node))))
-    (if c (length (clause.literals c))
-        (loop :for x :in (clause-set.clauses node) :minimize (clause-length x)))))
-
-
-;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;;
-;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;;
-;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;;
-; admissible な定義でないため、最短でない可能性があることに留意
-
-(defmethod cost-to-neighbor ((node1 clause-set) (node2 clause-set))
-  (let ((clauses (clause-set.clauses node2)))
-    (if clauses
-        (*
-          (length clauses)
-          (median 
-            (mapcar 
-              #'clause-length
-              clauses))
-          (1+ (variance
-                (mapcar #'clause.used-cnt clauses))))
-        1))) 
-
-(defmethod cost-to-goal ((node clause-set))
-  (* *heuristic-weight*              ; w（貪欲度）
-     (%center-length node)           ; 残り何歩か
-     (cost-to-neighbor node node)))  ; 1歩あたりのコスト ← ①をそのまま流用
-
-;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;;
-;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;;
-;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;; ;;;
 
 
 
-(defmethod start_trs ((expr equation) (rewrite-rule-set rewrite-rule-set))
+(defmethod start-completion ((equation-set equation-set) giveup-threshold)
+  (let ((*error-output* (make-two-way-stream
+                          (make-concatenated-stream)
+                          (make-broadcast-stream))))
+    (handler-case
+        (multi-kb-completion equation-set giveup-threshold)
+      (condition (c)
+        (values nil nil nil))))) 
+
+
+(defmethod start-trs ((expr equation) (rewrite-rule-set rewrite-rule-set))
   (let* ((left (equation.left expr))
          (right (equation.right expr))
          (negation (equation.negation expr))
@@ -100,7 +82,7 @@
                 (equation negation final-left final-right)))))
 
 
-(defmethod start_resolution ((clause-set clause-set))
+(defmethod start-resolution ((clause-set clause-set))
   (let* ((target
            (prepare-resolution clause-set))
          (available-search 
@@ -117,4 +99,109 @@
     (if result
         (values-list result)
         (values nil nil))))
+
+
+(defmethod %prove-equation ((clause clause) (completed-rewrite-rule-set rewrite-rule-set))
+  (loop
+    :with status-accum := t
+    :with supporting-info := nil
+    :for lit :in (clause.literals clause)
+    :do
+    (multiple-value-bind (local-prove-status irreducible) 
+        (start-trs lit completed-rewrite-rule-set)
+      (push irreducible supporting-info)
+      (setf status-accum (and local-prove-status status-accum)))
+    :finally
+    (return 
+      (values 
+        (if status-accum :proved :disproved)
+        (nreverse supporting-info)))))
+
+(defmethod %prove-clause-set ((clause-set clause-set))
+  (multiple-value-bind (foundp node)
+      (start-resolution clause-set)
+    (values
+      (if foundp :proved :unknown)
+      node)))
+
+(defmethod prove ((prove-input prove-input))
+  (let* ((target 
+         ;; 証明したい式そのもの。
+         ;; 否定形にするかどうかは、あくまで証明のテクニックになにを用いるか(背理法(反駁)を使うかどうか)に依存する部分。
+         ;; 呼び出し側は、素直に証明したい式そのものを入力する。
+           (prove-input.target prove-input)) 
+         (premises (prove-input.premises prove-input))
+         (completed-rewrite-rule-set (prove-input.completed-rewrite-rule-set prove-input))
+         (timeout-seconds (prove-input.timeout-seconds prove-input))
+         (print-stream (prove-input.print-stream prove-input))
+
+         (target-equation
+           (cond
+             ((typep target 'equation)
+              (clause (list target)))
+             ((equation-clause-p target)
+              target)
+             (t nil)))
+         (premises-equation
+           (typecase premises
+             (equation-set premises)
+             (clause-set (convert-to-equation-set premises))
+             (t nil)))
+         (deadline       (make-deadline timeout-seconds))
+         (completion-cap (and timeout-seconds (* timeout-seconds 0.85)))
+         (engine         :none))   ; 戦略選択時に setf。timeout 時もこの値が使われる
+    (multiple-value-bind (elapsed status supporting-info result-rrs ordering)
+        (measuring-time
+          (handler-case
+
+              ;; 等式については、なるべく導出に落とさないように先にcondの条件を記載していることに注意
+              (cond
+                ;; 行1: rrs あり + 等式ターゲット → 書き換えに残り時間を全部使う
+                ((and target-equation completed-rewrite-rule-set)
+                 (setf engine :rewriting)
+                 (multiple-value-bind (st info)
+                     (call-with-budget deadline nil
+                       (lambda ()
+                         (%prove-equation target-equation completed-rewrite-rule-set)))
+                   (values st info completed-rewrite-rule-set nil)))
+
+                ;; 行2-3: 完備化(≦ min(残り, 85%)) → 書き換え(残り全部)
+                ((and target-equation premises-equation)
+                 (setf engine :rewriting)
+                 (multiple-value-bind (flag ordering completed)
+                     (call-with-budget deadline completion-cap
+                       (lambda ()
+                         (multi-kb-completion premises-equation
+                                              *completion-giveup-threshold*)))
+                   (if (not flag)
+                       (values :unknown (list :completion-failed) nil)
+                       (multiple-value-bind (st info)
+                           (call-with-budget deadline nil   ; ← 残余時間が自動で上限になる
+                             (lambda ()
+                               (%prove-equation target-equation completed)))
+                         (values st info completed ordering)))))
+
+                ((and (typep target 'clause) (or (typep premises 'clause-set) (null premises)))
+                 (setf engine :resolution)
+                 (let* ((negation
+                          (clause 
+                            (mapcar #'flip-negation (clause.literals target))
+                            nil nil nil :conseq))
+                        (clause-set
+                          (if (null premises)
+                              (clause-set (list negation))
+                              (clause-set
+                                (cons negation (clause-set.clauses premises))))))
+                   (multiple-value-bind (st info)
+                       (call-with-budget 
+                         deadline nil
+                         (lambda ()
+                           (%prove-clause-set clause-set)))
+                         (values st info nil nil))))
+
+                (t (values :unknown (list :not-implemented) nil nil)))
+
+            (sb-ext:timeout ()
+              (values :timeout nil nil nil))))
+      (prove-result status engine elapsed supporting-info result-rrs ordering))))
 
