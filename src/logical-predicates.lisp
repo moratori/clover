@@ -22,6 +22,8 @@
     :tautology-p
     :conseq-clause-p
     :ground-term-p
+    :negative-literal-p
+    :positive-literal-p
     :identity-unifier-p
     :prohibited-unifier-set-p
 
@@ -79,6 +81,12 @@
 (defmethod ground-term-p ((term fterm))
   (every #'ground-term-p (fterm.args term)))
 
+
+(defmethod negative-literal-p ((literal literal))
+  (literal.negation literal))
+
+(defmethod positive-literal-p ((literal literal))
+  (not (negative-literal-p literal)))
 
 (defmethod complement-literal-p ((literal1 literal) (literal2 literal))
   (let ((pred1 (literal.predicate literal1))
