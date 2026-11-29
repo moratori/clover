@@ -211,24 +211,6 @@
         factors))))
 
 
-
-; center節に限定せず、clause-set の各節から、作成可能なすべての因子を元に新たな節集合を生成するもの
-;(defmethod factoring-wrapper ((clause-set clause-set) (clause clause) resolution-mode factor-type target-type)
-;  (let* ((clauses (clause-set.clauses clause-set)))
-;    (loop
-;      :for c :in clauses
-;      :for factored := (factoring c resolution-mode)
-;      :append
-;      (loop
-;        :for each :in factored
-;        :collect
-;        (clause-set
-;          (cons each clauses)
-;          (clause-set.resolution-mode clause-set))))))
-
-
-
-
 (defmethod resolution-wrapper ((clause-set clause-set) 
                                     (parent1 clause) 
                                     (parent2 clause)
