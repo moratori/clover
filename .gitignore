@@ -10,5 +10,5 @@ quicklisp/
 coverage/
 qlfile.lock
 tests/test-output-files/
-design-document/
+documents/
 scratch.lisp
