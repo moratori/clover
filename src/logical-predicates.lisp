@@ -22,6 +22,7 @@
     :tautology-p
     :conseq-clause-p
     :ground-term-p
+    :all-argument-variable-p
     :negative-literal-p
     :positive-literal-p
     :identity-unifier-p
@@ -81,6 +82,8 @@
 (defmethod ground-term-p ((term fterm))
   (every #'ground-term-p (fterm.args term)))
 
+(defmethod all-argument-variable-p ((literal literal))
+  (every (lambda (x) (typep x 'vterm)) (literal.args literal)))
 
 (defmethod negative-literal-p ((literal literal))
   (literal.negation literal))
