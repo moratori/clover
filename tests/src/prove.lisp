@@ -213,13 +213,25 @@
 ;;; ======================================================================
 
 (test clover.tests.prove.timeout.resolution
-      ;; 再帰規則により停止しない問い合わせ ancestor(pat,tom) が
-      ;; timeout で :timeout として打ち切られる(タイムアウトなしでは無限走行する入力)
-      (let ((result (prove (prove-input
-                             (clause (list (literal nil 'ancestor
-                                                    (list (constant 'pat)
-                                                          (constant 'tom)))))
-                             *family-premises* nil 1 nil))))
+      ;; 停止しない問い合わせが timeout で :timeout として打ち切られる
+      ;; (タイムアウトなしでは無限走行する入力)。
+      ;;
+      ;; 入力は規則 big(x) :- big(s(x)) だけの理論で big(zero) を問うもの。
+      ;; ゴールは !big(zero) → !big(s(zero)) → !big(s(s(zero))) → ... と、常に
+      ;; 基底リテラル1つのまま無限に続く。
+      ;;  - ゴールが常に1リテラルなので、リテラルの選択規則に依存しない
+      ;;    (以前の入力 ancestor(pat,tom) は、選択規則の導入で即座に :unknown に
+      ;;     なり、非停止の素材でなくなった)。
+      ;;  - 各ゴールは互いに異なる基底リテラルなので、過去のゴールによる包摂や
+      ;;    既出状態の検査でも打ち切られない。
+      (let* ((x (vterm 'x))
+             (premises
+               (clause-set
+                 (list (clause (list (literal t   'big (list (%s x)))
+                                     (literal nil 'big (list x)))))))
+             (result (prove (prove-input
+                              (clause (list (literal nil 'big (list *zero*))))
+                              premises nil 1 nil))))
         (is (eq :timeout (prove-result.prove-status result)))
         (is (eq :resolution (prove-result.prove-engine result)))
         ;; elapsed は実測値(概ね timeout 近辺)

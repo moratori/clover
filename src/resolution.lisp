@@ -16,6 +16,9 @@
                 :clause=)
   (:import-from :alexandria
                 :shuffle)
+  (:import-from :clover.selection
+                :select-literal
+                )
   (:export
     :resolution
     :resolution-wrapper
@@ -26,10 +29,12 @@
 
 
 
-(defmethod resolution ((parent1 clause) (parent2 clause) (resolution-mode (eql :default)) 
-                                        (get-resolvent-type function)
-                                        (get-parent1-type function)
-                                        (get-parent2-type function))
+(defmethod resolution ((parent1 clause) (parent2 clause) (clause-set clause-set)
+                       (resolution-mode (eql :default)) 
+                       (get-resolvent-type function)
+                       (get-parent1-type function)
+                       (get-parent2-type function))
+  (declare (ignore clause-set))
   (let* ((literals1 (clause.literals parent1))
          (literals2 (clause.literals parent2))
          (new-parent1
@@ -89,10 +94,11 @@
       all-resolvents-from-parents)))
 
 
-(defmethod resolution ((parent1 clause) (parent2 clause) (resolution-mode (eql :snl)) 
-                                        (get-resolvent-type function)
-                                        (get-parent1-type function)
-                                        (get-parent2-type function))
+(defmethod resolution ((parent1 clause) (parent2 clause) (clause-set clause-set)
+                       (resolution-mode (eql :snl)) 
+                       (get-resolvent-type function)
+                       (get-parent1-type function)
+                       (get-parent2-type function))
 
   (assert (and (goal-clause-p parent1)
                (or (rule-clause-p parent2)
@@ -100,16 +106,15 @@
 
   (let* ((literals1 (clause.literals parent1))
          (literals2 (clause.literals parent2))
-         (last-literal (first (last literals1)))
-         (last-literal-negation (literal.negation last-literal))
-         ; last-literalと相補的な関係になるのは、literals2中に1つしかない
+         (selected-literal (select-literal parent1 clause-set))
+         (selected-literal-negation (literal.negation selected-literal))
+         ; selected-literalと相補的な関係になるのは、literals2中に1つしかない
          (opposite 
-           (find-if (lambda (x) (eq nil (literal.negation x))) 
-                    literals2))
+           (find-if #'positive-literal-p literals2))
          (us
            (handler-case 
                (find-most-general-unifier-set
-                 last-literal opposite)
+                 selected-literal opposite)
              (ununifiable-error (e) nil)))
          (result
            (when us
@@ -117,7 +122,7 @@
                     (res-clause-left-literals (clause.literals res-clause-left))
                     (res-clause-right (apply-unifier-set parent2 us))
                     (res-clause-right-literals (clause.literals res-clause-right))
-                    (target-literal (apply-unifier-set last-literal us))
+                    (target-literal (apply-unifier-set selected-literal us))
                     (resolvent (append (remove target-literal res-clause-left-literals
                                                :test #'literal=)
                                        (remove target-literal res-clause-right-literals
@@ -226,7 +231,7 @@
             (clause-set.clauses clause-set)))) 
     (multiple-value-bind
         (new-parent1 new-parent2 resoluted-clauses)
-        (resolution parent1 parent2 resolution-mode resolvent-type parent1-type parent2-type)
+        (resolution parent1 parent2 clause-set resolution-mode resolvent-type parent1-type parent2-type)
       (mapcar
         (lambda (clause)
           (clause-set

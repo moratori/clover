@@ -69,6 +69,16 @@
         "!parent(x, y) | !ancestor(y, z) | ancestor(x, z)"
         "."))
 
+(defparameter *endless-def*
+  ;; 導出が停止しない問い合わせ big(ZERO) を持つ理論。導出タイムアウトの素材。
+  ;; 規則 big(x) :- big(s(x)) により、ゴールが !big(ZERO) → !big(s(ZERO)) → ...
+  ;; と基底リテラル1つのまま無限に続く(リテラルの選択規則に依存しない)。
+  ;; small(ZERO) は、打ち切り後に証明できる問いとして置く。
+  (list ":def-axiom endless"
+        "small(ZERO)"
+        "!big(s(x)) | big(x)"
+        "."))
+
 (defparameter *hard-def*
   ;; AD93_Z22 (外部ツールも全て時間切れの等式系) を premise 構文で。
   ;; 完備化タイムアウトの素材。
@@ -216,10 +226,10 @@
       ;; :set-timeout で制限時間を変更でき、停止しない導出が打ち切られること。
       ;; 打ち切り後もループが生存し、続く証明が成功すること。
       (let ((out (apply #'%run-repl
-                        (append *family-def*
+                        (append *endless-def*
                                 (list ":set-timeout 1"
-                                      "ancestor(PAT, TOM)"    ; 非停止問題
-                                      "ancestor(TOM, PAT)")))))
+                                      "big(ZERO)"      ; 非停止問題
+                                      "small(ZERO)")))))
         (is (search "due to a timeout" out))
         (is (search "PROVABLE" out))))
 

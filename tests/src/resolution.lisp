@@ -525,7 +525,10 @@
                  (res 
                    (multiple-value-bind 
                        (a b resoluted)
-                       (resolution clause1 clause2 :default
+                       ;; 第3引数の節集合は :snl のリテラル選択用。:default では使われない。
+                       (resolution clause1 clause2
+                                   (clause-set (list clause1 clause2) :default)
+                                   :default
                                    (lambda (x) :resolvent)
                                    (lambda (x) :resolvent)
                                    (lambda (x) :resolvent)

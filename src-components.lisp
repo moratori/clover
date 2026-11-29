@@ -37,6 +37,7 @@
  (:file "parser")
  (:file "rename")
  (:file "unify")
+ (:file "selection")
  (:file "termorder")
  (:file "simplify")
  (:file "resolution")
