@@ -6,7 +6,6 @@
         :clover.lib.search.iddfs
         :clover.lib.search.dfs
         :clover.types
-        :clover.resolution
         :clover.logical-predicates
         :clover.heuristics
         )
@@ -28,6 +27,10 @@
   (:import-from :clover.converter
                 :convert-to-equation-set
                 )
+  (:import-from :clover.resolution
+                :prepare-resolution)
+  (:import-from :clover.opener
+                :opener)
   (:export
     :prove
     :start-resolution
@@ -38,8 +41,9 @@
 
 
 (defmethod open-nodes ((clause-set clause-set))
-  (opener_clause-set clause-set 
-                     (clause-set.resolution-mode clause-set)))
+  (opener 
+    clause-set 
+    (clause-set.resolution-mode clause-set)))
 
 (defmethod finish ((clause-set clause-set))
   (some  #'null-clause-p

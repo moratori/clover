@@ -12,14 +12,16 @@
                 :clause=
                 :clause-set=)
   (:import-from :clover.clover
-                :start-resolution))
+                :start-resolution)
+  (:import-from :clover.opener
+                :opener))
 (in-package :clover.tests.resolution)
 
 
 ;;;; ==========================================================================
 ;;;; 導出コアの「完全性ギャップ」に関する受け入れテスト
 ;;;;
-;;;; factoring の導入(節レベル factoring + factoring-wrapper + opener_clause-set
+;;;; factoring の導入(節レベル factoring + factoring-wrapper + opener
 ;;;; への結線)により解消されたギャップを固定する回帰テスト。実装は人間側で行われ、
 ;;;; 本テストはその「あるべき仕様」を固定する。
 ;;;; ==========================================================================
@@ -34,7 +36,7 @@
       ;;   conseq : {!P(u), !P(v)}   (≡ ∀u !P(u))
       ;; 二項導出のみでは 2 リテラル節を生み続け □ に到達しない(A* は有限状態を
       ;;   探索し尽くし foundp=NIL。タイムアウトではない)。
-      ;; 現在は opener_clause-set が center を factoring するため foundp=T となる。
+      ;; 現在は opener が center を factoring するため foundp=T となる。
       (multiple-value-bind (foundp node)
           (start-resolution
             (clause-set
@@ -261,7 +263,7 @@
       ;; 【1段のみ(閉包を作らない)】
       ;; 上の C の因子 P(A,z) v P(w,B) および P(x,y) v P(A,B) は、いずれも
       ;; さらに factoring すると P(A,B) に収束する。しかし factoring は
-      ;; 推論規則として opener_clause-set から毎回適用されるため、反復は探索が担う。
+      ;; 推論規則として opener から毎回適用されるため、反復は探索が担う。
       ;; 1回の呼び出しで閉包を先取りすると、探索と仕事が重複し、深さの異なる因子が
       ;; 同一コストの後継ノードとして並んでしまう。
       ;;
@@ -308,17 +310,17 @@
 ;;;;   - center 限定: 対象(第2引数)だけを factoring する(全節ではない)。
 ;;;;   - :center はちょうど1つ: 因子を新 :center、対象を :resolvent へ降格する。
 ;;;;   - 親を捨てない: C |= Cσ だが逆は成り立たないため、降格して残す(置換は不完全)。
-;;;;   これにより生成した節集合が opener_clause-set の事前条件を満たす。
+;;;;   これにより生成した節集合が opener の事前条件を満たす。
 ;;;; ==========================================================================
 
 (defun %center-count (clause-set)
-  "節集合中の :center 節の個数。opener_clause-set :before はこれが 1 を超えると
+  "節集合中の :center 節の個数。opener :before はこれが 1 を超えると
    multiple-clause-found を送出する(resolution.lisp:313-319)。"
   (count-if (lambda (c) (eq :center (clause.clause-type c)))
             (clause-set.clauses clause-set)))
 
 (defun %factor-succ (clause-set target mode)
-  "opener_clause-set が想定する標準呼び出し。因子を新 :center に、対象(親)を
+  "opener が想定する標準呼び出し。因子を新 :center に、対象(親)を
    :resolvent へ降格する(resolution-wrapper が親に行う扱いと対称)。"
   (clover.resolution::factoring-wrapper
     clause-set target mode
@@ -339,7 +341,7 @@
 
 (test clover.tests.resolution.factoring-wrapper.returns-clause-set-list
       ;; 戻り値は clause-set のリストであること(clause のリストでも、単一の
-      ;; clause-set でもない)。opener_clause-set が :append で連結するため、
+      ;; clause-set でもない)。opener が :append で連結するため、
       ;; resolution-wrapper と同一の形状でなければならない。
       (let* ((center  (clause (list (literal nil 'P (list (vterm 'x)))
                                     (literal nil 'P (list (vterm 'y))))
@@ -393,7 +395,7 @@
       ;; 【:center はちょうど1つ / 確度: 事実(システム不変条件)】
       ;; 標準呼び出し(因子->:center, 親->:resolvent)では、各後継節集合の :center は
       ;; ちょうど1つでなければならない。
-      ;;   - 2 以上: opener_clause-set :before (resolution.lisp:313-319) が
+      ;;   - 2 以上: opener :before (resolution.lisp:313-319) が
       ;;             multiple-clause-found を送出する。
       ;;   - 0     : :default opener は center-clause が NIL のとき何も返さない
       ;;             (resolution.lisp:329 の when)ので、そのノードは死に枝になる。
@@ -411,7 +413,7 @@
 (test clover.tests.resolution.factoring-wrapper.successor-is-openable
       ;; 【生成した節集合はそのまま展開できること / 確度: 事実(実測で再現)】
       ;; factoring-wrapper の戻り値は open リストに積まれ、次の展開で
-      ;; opener_clause-set に渡される。よって opener の事前条件を満たす必要がある。
+      ;; opener に渡される。よって opener の事前条件を満たす必要がある。
       ;;
       ;; 3リテラルの頂節(相異なる因子を2つ持つ)+ 前提 !P(A,B) を用いる。
       ;;   C  = P(x,y) v P(A,z) v P(w,B)              (:center)
@@ -433,7 +435,7 @@
         (is (= 2 (length ret)))
         (is (every (lambda (succ) (= 1 (%center-count succ))) ret))
         (is (every (lambda (succ)
-                     (handler-case (progn (opener_clause-set succ :default) t)
+                     (handler-case (progn (opener succ :default) t)
                        (condition (c) (declare (ignore c)) nil)))
                    ret))))
 

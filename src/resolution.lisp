@@ -20,7 +20,6 @@
     :resolution
     :resolution-wrapper
     :prepare-resolution
-    :opener_clause-set
     )
   )
 (in-package :clover.resolution)
@@ -300,79 +299,4 @@
                   (goal-clause-p conseq))
              :snl)
             (t :default)))))))
-
-
-
-
-(defmethod opener_clause-set :around ((clause-set clause-set) resolution-mode)
-  (call-next-method 
-    (incremental-simplify
-      (rename clause-set))
-    resolution-mode))
-
-
-(defmethod opener_clause-set :before ((clause-set clause-set) resolution-mode)
-  (when (< 1 (count-if 
-               (lambda (c) 
-                 (eq (clause.clause-type c) :center))
-               (clause-set.clauses clause-set)))
-    (error (make-condition 'multiple-clause-found
-                           :message ":center"))))
-
-
-(defmethod opener_clause-set ((clause-set clause-set) (resolution-mode (eql :default)))
-  (let* ((clauses 
-           (clause-set.clauses clause-set))
-         (center-clause
-           (find-if 
-             (lambda (c) (eq (clause.clause-type c) :center))
-             clauses))) 
-    (when center-clause
-      (let ((generated-by-resolution
-              (loop
-                :for clause :in clauses
-                :for clause-type := (clause.clause-type clause)
-                :unless (eq clause-type :center)
-                :append 
-                (resolution-wrapper
-                  clause-set
-                  center-clause
-                  clause
-                  resolution-mode
-                  (lambda (x) :center)
-                  (lambda (x) :resolvent)
-                  (lambda (x) clause-type))))
-            (generated-by-factoring
-              (factoring-wrapper
-                clause-set
-                center-clause
-                resolution-mode
-                (lambda (x) :center)
-                (lambda (x) :resolvent))))
-        (append
-          generated-by-resolution
-          generated-by-factoring)))))
-
-
-(defmethod opener_clause-set ((clause-set clause-set) (resolution-mode (eql :snl)))
-  (let* ((clauses 
-           (clause-set.clauses clause-set))
-         (center-clause
-           (find-if 
-             (lambda (c) (eq (clause.clause-type c) :center))
-             clauses))) 
-    (when center-clause
-      (loop
-        :for clause :in clauses
-        :for clause-type := (clause.clause-type clause)
-        :if (eq clause-type :premise)
-        :append
-        (resolution-wrapper
-          clause-set
-          center-clause
-          clause
-          resolution-mode
-          (lambda (x) :center)
-          (lambda (x) :resolvent)
-          (lambda (x) :premise))))))
 

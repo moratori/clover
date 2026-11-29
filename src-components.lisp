@@ -40,6 +40,7 @@
  (:file "termorder")
  (:file "simplify")
  (:file "resolution")
+ (:file "opener")
  (:file "rewrite")
  (:file "criticalpair")
  (:file "completion")
