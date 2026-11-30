@@ -1,6 +1,5 @@
 (defpackage clover.selection
   (:use :cl
-        :clover.conditions
         :clover.types 
         :clover.logical-predicates
         :clover.unify
@@ -28,10 +27,8 @@
           (lambda (target-literal)
             (and 
               (not (eq literal-negation (literal.negation target-literal)))
-              (handler-case 
-                  (find-most-general-unifier-set
-                    literal target-literal)
-                (ununifiable-error (e) nil))))
+              (find-most-general-unifier-set
+                    literal target-literal)))
           (clause.literals target)))
       (if (eql (clause-set.resolution-mode clause-set) :snl)
           (remove-if-not

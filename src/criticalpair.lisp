@@ -1,6 +1,5 @@
 (defpackage clover.criticalpair
   (:use :cl
-        :clover.conditions
         :clover.types 
         :clover.logical-predicates
         :clover.unify
@@ -43,10 +42,8 @@
              (constant nil)
              (fterm
                (let ((mgu-from-toplevel
-                       (handler-case
-                           (find-most-general-unifier-set
-                             small target)
-                           (ununifiable-error (c) nil)))
+                       (find-most-general-unifier-set
+                             small target))
                      (mgu-from-args
                        (mapcan
                          (lambda (x)
@@ -57,10 +54,7 @@
                      mgu-from-args)))))
          (substitute-all-subterm (theta src dst target)
            (let ((mgu 
-                   (handler-case
-                       (find-most-general-unifier-set src target)
-                       (ununifiable-error (C) 
-                         nil))))
+                   (find-most-general-unifier-set src target)))
              (if (and (not (typep target 'vterm))
                       mgu 
                       (unifier-set= mgu theta))

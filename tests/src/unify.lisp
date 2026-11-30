@@ -109,15 +109,15 @@
 
       ;; 高レベルテスト: 公開 API find-most-general-unifier-set 経由。
       ;; トップレベル g/2 同士はアリティが一致するため上位の検査を通過するが、
-      ;; 内側の f/1 と f/2 はアリティが異なる。本来 ununifiable-error になるべき
-      ;; だが、現状は誤って単一化に成功する。よってこのアサーションは FAIL。
-      (signals ununifiable-error
+      ;; 内側の f/1 と f/2 はアリティが異なるので、単一化不能(nil)になるべき。
+      ;; (当時は誤って単一化に成功していた。)
+      (is (null
         (find-most-general-unifier-set
           (fterm 'g (list (fterm 'f (list (vterm 'x))) (constant 'C)))
-          (fterm 'g (list (fterm 'f (list (constant 'A) (constant 'B))) (constant 'C)))))
+          (fterm 'g (list (fterm 'f (list (constant 'A) (constant 'B))) (constant 'C))))))
 
       ;; 対照群: 内側アリティが一致し、本当に単一化可能なケースは従来どおり成功する。
-      ;; 修正後も、上の2つの signals とこの is が同時に通る形になるべき。
+      ;; 上の signals・(is (null ...)) と、この is が同時に通る形になるべき。
       (is
         (let ((us
                 (find-most-general-unifier-set
@@ -167,33 +167,29 @@
                     (unifier (vterm 'w) (vterm 'v)))))))
       
       (is 
-        (handler-case 
+        (null
             (find-most-general-unifier-set 
               (literal nil 'Q (list (vterm 'x) (fterm 'f (list (vterm 'x)))))
-              (literal t   'P (list (vterm 'w) (vterm 'w))))
-          (ununifiable-error (e) t)))
+              (literal t   'P (list (vterm 'w) (vterm 'w))))))
 
       (is 
-        (handler-case 
+        (null
             (find-most-general-unifier-set 
               (literal t 'P (list (vterm 'x) (fterm 'f (list (vterm 'x)))))
-              (literal t   'P (list (vterm 'w) (vterm 'w))))
-          (ununifiable-error (e) t)))
+              (literal t   'P (list (vterm 'w) (vterm 'w))))))
       
       (is 
-        (handler-case 
+        (null
             (find-most-general-unifier-set 
               (literal nil 'P (list (vterm 'x) (fterm 'f (list (vterm 'x)))))
-              (literal t   'P (list (vterm 'w) (vterm 'w))))
-          (ununifiable-error (e) t)))
+              (literal t   'P (list (vterm 'w) (vterm 'w))))))
       
       (is 
-        (handler-case 
+        (null
             (find-most-general-unifier-set 
               (literal nil 'P (list (vterm 'x) (vterm 'x)))
               (literal t   'P (list (fterm 'f (list (vterm 'w))) 
-                                    (fterm 'g (list (vterm 'v))))))
-          (ununifiable-error (e) t)))
+                                    (fterm 'g (list (vterm 'v))))))))
 
       )
 
@@ -997,49 +993,46 @@
       ;; 根因(推測・確度中): disagreement-set が同一 src の非変数束縛 {x->f(a), x->f(b)} を
       ;;   持つとき、%flatten-disagreement-set(unify.lisp:107-138) が変数 x を相手 unifier の
       ;;   src に代入して src を fterm 化し、apply-unifier(substitute.lisp:77-81) が
-      ;;   unexpected-unifier-source を送出、%find-most-general-unifier-set が ununifiable-error に
-      ;;   変換する。本来は2つの dst f(a),f(b) を再帰的に単一化(→ a=b)する分解が必要。
+      ;;   unexpected-unifier-source を送出、%find-most-general-unifier-set が単一化不能と
+      ;;   判定する。本来は2つの dst f(a),f(b) を再帰的に単一化(→ a=b)する分解が必要。
       ;; 影響範囲(事実): 変数重複を含む項/リテラル(反射律 P(x,x)、規則 LHS f(x,x) 等)は一般的で、
       ;;   resolution(resolution.lisp:52,102)・rewrite(rewrite.lisp:50)・
       ;;   critical-pair(criticalpair.lisp:49,63)・subsumption(unify.lisp:263)のいずれも
       ;;   変数素化後の呼び出しで到達可能(＝latent ではなく現に取りこぼしを生む)。
       ;;
-      ;; ununifiable-error は error 非継承(clover-toplevel-condition)なので自前で捕捉し、
-      ;; クリーンな (is nil) 失敗に落とす。修正後は apply 後の両辺が等しくなり PASS。
+      ;; 単一化不能のときは nil が返るので and で受け、クリーンな (is nil) 失敗に落とす。
+      ;; 修正後は apply 後の両辺が等しくなり PASS。
 
       ;; D1: P(x,x) vs P(f(a),f(b))  ─ x はL1のみ, a,b はL2のみ(変数素) / a,b は変数
       (let ((l1 (literal nil 'P (list (vterm 'x) (vterm 'x))))
             (l2 (literal nil 'P (list (fterm 'f (list (vterm 'a)))
                                       (fterm 'f (list (vterm 'b)))))))
-        (is (handler-case
-                (let ((us (find-most-general-unifier-set l1 l2)))
-                  (clover.equality:literal=
-                    (clover.substitute:apply-unifier-set l1 us)
-                    (clover.substitute:apply-unifier-set l2 us)))
-              (ununifiable-error () nil))))
+        (is (let ((us (find-most-general-unifier-set l1 l2)))
+              (and us
+                   (clover.equality:literal=
+                     (clover.substitute:apply-unifier-set l1 us)
+                     (clover.substitute:apply-unifier-set l2 us))))))
 
       ;; D2: P(f(a),f(b)) vs P(y,y)  ─ D1 の対称形(変数素)
       (let ((l1 (literal nil 'P (list (fterm 'f (list (vterm 'a)))
                                       (fterm 'f (list (vterm 'b))))))
             (l2 (literal nil 'P (list (vterm 'y) (vterm 'y)))))
-        (is (handler-case
-                (let ((us (find-most-general-unifier-set l1 l2)))
-                  (clover.equality:literal=
-                    (clover.substitute:apply-unifier-set l1 us)
-                    (clover.substitute:apply-unifier-set l2 us)))
-              (ununifiable-error () nil))))
+        (is (let ((us (find-most-general-unifier-set l1 l2)))
+              (and us
+                   (clover.equality:literal=
+                     (clover.substitute:apply-unifier-set l1 us)
+                     (clover.substitute:apply-unifier-set l2 us))))))
 
       ;; 項レベル版(rewrite/critical-pair の呼び出しに相当): f(x,x) vs f(g(a),g(b))
       ;;   x=g(a) かつ x=g(b) より a=b で可解(mgu 例 {x:=g(a), a:=b})。
       (let ((t1 (fterm 'f (list (vterm 'x) (vterm 'x))))
             (t2 (fterm 'f (list (fterm 'g (list (vterm 'a)))
                                 (fterm 'g (list (vterm 'b)))))))
-        (is (handler-case
-                (let ((us (find-most-general-unifier-set t1 t2)))
-                  (term=
-                    (clover.substitute:apply-unifier-set t1 us)
-                    (clover.substitute:apply-unifier-set t2 us)))
-              (ununifiable-error () nil)))))
+        (is (let ((us (find-most-general-unifier-set t1 t2)))
+              (and us
+                   (term=
+                     (clover.substitute:apply-unifier-set t1 us)
+                     (clover.substitute:apply-unifier-set t2 us)))))))
  
 
 
@@ -1052,7 +1045,7 @@
       ;; 根因(推測・確度中): disagreement-set が相互ペア {x->y, y->x} を含むとき、
       ;;   %flatten-disagreement-set(unify.lisp:107-138) が y->x に x->y を適用して
       ;;   自己参照 y->y を作り、直後の occurrence-check で occurrence-check-error →
-      ;;   %find-most-general-unifier-set が ununifiable-error に変換する。
+      ;;   %find-most-general-unifier-set が単一化不能と判定する。
       ;;   (変数素な f(x1,y1)/f(y2,x2) は相互ペアを生じないため正しく単一化される＝
       ;;    トリガーは「変数共有＋位置入替」)。
       ;; 影響範囲(事実): 導出パイプラインの mgu 呼び出し(resolution.lisp:52,102 と
@@ -1061,16 +1054,15 @@
       ;;   ただし find-most-general-unifier-set 単体の契約違反であり、変数共有項を
       ;;   直接単一化する将来のコード/リファクタで顕在化し得る landmine。
       ;;
-      ;; ununifiable-error は error 非継承(clover-toplevel-condition)なので自前で捕捉し、
-      ;; クリーンな (is nil) 失敗に落とす(修正後は literal= が真になり PASS)。
+      ;; 単一化不能のときは nil が返るので and で受け、クリーンな (is nil) 失敗に落とす
+      ;; (修正後は literal= が真になり PASS)。
       (let ((l1 (literal nil 'P (list (vterm 'x) (vterm 'y))))
             (l2 (literal nil 'P (list (vterm 'y) (vterm 'x)))))
-        (is (handler-case
-                (let ((us (find-most-general-unifier-set l1 l2)))
-                  (clover.equality:literal=
-                    (clover.substitute:apply-unifier-set l1 us)
-                    (clover.substitute:apply-unifier-set l2 us)))
-              (ununifiable-error () nil)))))
+        (is (let ((us (find-most-general-unifier-set l1 l2)))
+              (and us
+                   (clover.equality:literal=
+                     (clover.substitute:apply-unifier-set l1 us)
+                     (clover.substitute:apply-unifier-set l2 us)))))))
 
 
 ;; ─────────────────────────────────────────────────────────────────────────
@@ -1086,22 +1078,20 @@
 (test clover.tests.unify.find-most-general-unifier-set.shared-nonterminating1
       (let ((l1 (literal nil 'P (list (vterm 'y) (fterm 'f (list (constant 'A))))))
             (l2 (literal nil 'P (list (vterm 'y) (vterm 'y)))))
-        (is (handler-case
-                (let ((us (find-most-general-unifier-set l1 l2)))
-                  (clover.equality:literal=
-                    (clover.substitute:apply-unifier-set l1 us)
-                    (clover.substitute:apply-unifier-set l2 us)))
-              (ununifiable-error () nil)))))
+        (is (let ((us (find-most-general-unifier-set l1 l2)))
+              (and us
+                   (clover.equality:literal=
+                     (clover.substitute:apply-unifier-set l1 us)
+                     (clover.substitute:apply-unifier-set l2 us)))))))
 
 (test clover.tests.unify.find-most-general-unifier-set.shared-nonterminating2
       (let ((l1 (literal nil 'P (list (vterm 'y) (fterm 'f (list (constant 'A))))))
             (l2 (literal nil 'P (list (vterm 'z) (vterm 'z)))))
-        (is (handler-case
-                (let ((us (find-most-general-unifier-set l1 l2)))
-                  (clover.equality:literal=
-                    (clover.substitute:apply-unifier-set l1 us)
-                    (clover.substitute:apply-unifier-set l2 us)))
-              (ununifiable-error () nil)))))
+        (is (let ((us (find-most-general-unifier-set l1 l2)))
+              (and us
+                   (clover.equality:literal=
+                     (clover.substitute:apply-unifier-set l1 us)
+                     (clover.substitute:apply-unifier-set l2 us)))))))
 
 
 ;; ─────────────────────────────────────────────────────────────────────────
@@ -1111,27 +1101,25 @@
 ;;   y を両リテラルで共有している(＝変数素でない入力)。
 ;; 根因(推測・確度中): disagreement-set {y->f(x), y->f(B)} に対し flatten が変数 y を
 ;;   相手 unifier の src に代入して src を fterm 化 → unexpected-unifier-source →
-;;   ununifiable-error。本来は2つの dst f(x),f(B) を再帰単一化(→ x=B)すべき。
+;;   単一化不能と判定。本来は2つの dst f(x),f(B) を再帰単一化(→ x=B)すべき。
 ;;   disjoint-repeated-variable と同型の「分解欠落」だが、こちらは変数共有でも発火する。
 (test clover.tests.unify.find-most-general-unifier-set.shared-crossed-function-term1
       (let ((l1 (literal nil 'P (list (fterm 'f (list (vterm 'x))) (vterm 'y))))
             (l2 (literal nil 'P (list (vterm 'y) (fterm 'f (list (constant 'B)))))))
-        (is (handler-case
-                (let ((us (find-most-general-unifier-set l1 l2)))
-                  (clover.equality:literal=
-                    (clover.substitute:apply-unifier-set l1 us)
-                    (clover.substitute:apply-unifier-set l2 us)))
-              (ununifiable-error () nil)))))
+        (is (let ((us (find-most-general-unifier-set l1 l2)))
+              (and us
+                   (clover.equality:literal=
+                     (clover.substitute:apply-unifier-set l1 us)
+                     (clover.substitute:apply-unifier-set l2 us)))))))
 
 (test clover.tests.unify.find-most-general-unifier-set.shared-crossed-function-term2
       (let ((l1 (literal nil 'P (list (fterm 'f (list (vterm 'x))) (vterm 'y))))
             (l2 (literal nil 'P (list (vterm 'z) (fterm 'f (list (constant 'B)))))))
-        (is (handler-case
-                (let ((us (find-most-general-unifier-set l1 l2)))
-                  (clover.equality:literal=
-                    (clover.substitute:apply-unifier-set l1 us)
-                    (clover.substitute:apply-unifier-set l2 us)))
-              (ununifiable-error () nil)))))
+        (is (let ((us (find-most-general-unifier-set l1 l2)))
+              (and us
+                   (clover.equality:literal=
+                     (clover.substitute:apply-unifier-set l1 us)
+                     (clover.substitute:apply-unifier-set l2 us)))))))
 
 
 
@@ -1165,12 +1153,11 @@
       (let ((t1 (fterm 'f (list (vterm 'a) (vterm 'a))))
             (t2 (fterm 'f (list (fterm 'g (list (vterm 'x) (vterm 'y)))
                                 (fterm 'g (list (vterm 'z) (vterm 'y)))))))
-        (is (handler-case
-                (let ((us (find-most-general-unifier-set t1 t2)))
-                  (term=
-                    (clover.substitute:apply-unifier-set t1 us)
-                    (clover.substitute:apply-unifier-set t2 us)))
-              (ununifiable-error () nil)))))
+        (is (let ((us (find-most-general-unifier-set t1 t2)))
+              (and us
+                   (term=
+                     (clover.substitute:apply-unifier-set t1 us)
+                     (clover.substitute:apply-unifier-set t2 us)))))))
 
 
 ;;;; ================================================================
@@ -1216,40 +1203,86 @@
                   (literal nil 'P (list (vterm 'u) (vterm 'v) (vterm 'v) (vterm 'u)))))))
 
 (test clover.tests.unify.find-most-general-unifier-set.occurs-check-and-clash
-      ;; 真に単一化不能なもの(occurs-check / 記号・定数衝突)を正しく ununifiable と判定する
+      ;; 真に単一化不能なもの(occurs-check / 記号・定数衝突)に対して nil を返す
       ;; (spurious な単一化=偽の推論を防ぐ健全性の担保)。
-      (signals ununifiable-error                                          ; x = f(x)
+      ;; 単一化不能はコンディションではなく、戻り値 nil で表す。成功時は unifier-set の
+      ;; 構造体が返る(束縛が空でも構造体なので、nil と紛れない)。
+      (is (null                                          ; x = f(x)
         (find-most-general-unifier-set
           (literal nil 'P (list (vterm 'x)))
-          (literal nil 'P (list (fterm 'f (list (vterm 'x)))))))
-      (signals ununifiable-error                                          ; merge 経由 occurs
+          (literal nil 'P (list (fterm 'f (list (vterm 'x))))))))
+      (is (null                                          ; merge 経由 occurs
         (find-most-general-unifier-set
           (literal nil 'P (list (vterm 'x) (vterm 'x)))
-          (literal nil 'P (list (vterm 'y) (fterm 'f (list (vterm 'y)))))))
-      (signals ununifiable-error                                          ; 共有 occurs
+          (literal nil 'P (list (vterm 'y) (fterm 'f (list (vterm 'y))))))))
+      (is (null                                          ; 共有 occurs
         (find-most-general-unifier-set
           (literal nil 'P (list (vterm 'x) (fterm 'f (list (vterm 'x)))))
-          (literal nil 'P (list (fterm 'g (list (vterm 'y))) (vterm 'y)))))
-      (signals ununifiable-error                                          ; 共有 恒等+occurs
+          (literal nil 'P (list (fterm 'g (list (vterm 'y))) (vterm 'y))))))
+      (is (null                                          ; 共有 恒等+occurs
         (find-most-general-unifier-set
           (literal nil 'P (list (vterm 'x) (vterm 'x)))
-          (literal nil 'P (list (vterm 'x) (fterm 'f (list (vterm 'x)))))))
-      (signals ununifiable-error                                          ; 相互 occurs
+          (literal nil 'P (list (vterm 'x) (fterm 'f (list (vterm 'x))))))))
+      (is (null                                          ; 相互 occurs
         (find-most-general-unifier-set
           (literal nil 'P (list (vterm 'x) (vterm 'y)))
-          (literal nil 'P (list (fterm 'f (list (vterm 'y))) (fterm 'f (list (vterm 'x)))))))
-      (signals ununifiable-error                                          ; 連鎖 → occurs
+          (literal nil 'P (list (fterm 'f (list (vterm 'y))) (fterm 'f (list (vterm 'x))))))))
+      (is (null                                          ; 連鎖 → occurs
         (find-most-general-unifier-set
           (literal nil 'P (list (vterm 'x) (vterm 'y) (vterm 'x)))
-          (literal nil 'P (list (vterm 'y) (vterm 'z) (fterm 'f (list (vterm 'z)))))))
-      (signals ununifiable-error                                          ; 定数衝突
+          (literal nil 'P (list (vterm 'y) (vterm 'z) (fterm 'f (list (vterm 'z))))))))
+      (is (null                                          ; 定数衝突
         (find-most-general-unifier-set
           (fterm 'f (list (vterm 'x) (vterm 'x)))
-          (fterm 'f (list (constant 'A) (constant 'B)))))
-      (signals ununifiable-error                                          ; 記号衝突
+          (fterm 'f (list (constant 'A) (constant 'B))))))
+      (is (null                                          ; 記号衝突
         (find-most-general-unifier-set
           (literal nil 'P (list (vterm 'x) (vterm 'x)))
-          (literal nil 'P (list (fterm 'f (list (vterm 'a))) (fterm 'g (list (vterm 'b))))))))
+          (literal nil 'P (list (fterm 'f (list (vterm 'a))) (fterm 'g (list (vterm 'b)))))))))
+
+;; 単一化不能は戻り値 nil で表す(コンディションは通知しない)。
+;; 最上位の検査(述語・関数記号・引数の数)で不能と分かる場合も同じ。
+(test clover.tests.unify.find-most-general-unifier-set.toplevel-mismatch-returns-nil
+      ;; リテラル: 述語が違う
+      (is (null (find-most-general-unifier-set
+                  (literal nil 'P (list (vterm 'x)))
+                  (literal nil 'Q (list (vterm 'y))))))
+      ;; リテラル: 引数の数が違う
+      (is (null (find-most-general-unifier-set
+                  (literal nil 'P (list (vterm 'x)))
+                  (literal nil 'P (list (vterm 'y) (vterm 'z))))))
+      ;; 関数項: 関数記号が違う
+      (is (null (find-most-general-unifier-set
+                  (fterm 'f (list (vterm 'x)))
+                  (fterm 'g (list (vterm 'y))))))
+      ;; 関数項: 引数の数が違う
+      (is (null (find-most-general-unifier-set
+                  (fterm 'f (list (vterm 'x)))
+                  (fterm 'f (list (vterm 'y) (vterm 'z))))))
+      ;; 定数どうし
+      (is (null (find-most-general-unifier-set (constant 'A) (constant 'B))))
+      ;; 定数と関数項
+      (is (null (find-most-general-unifier-set
+                  (constant 'A)
+                  (fterm 'f (list (vterm 'x)))))))
+
+(test clover.tests.unify.find-most-general-unifier-set.success-is-never-nil
+      ;; 対照: 単一化に成功したときは、束縛が1つもなくても unifier-set の構造体が返る。
+      ;; nil(単一化不能)と紛れないことの固定。呼び出し側は戻り値の真偽だけで
+      ;; 成否を判定してよい。
+      (flet ((empty-unifier-set-p (a b)
+               (let ((us (find-most-general-unifier-set a b)))
+                 (and (typep us 'unifier-set)
+                      (null (unifier-set.unifiers us))))))
+        ;; 同じリテラル
+        (is (empty-unifier-set-p (literal nil 'P (list (vterm 'x) (constant 'A)))
+                                 (literal nil 'P (list (vterm 'x) (constant 'A)))))
+        ;; 引数のないリテラル
+        (is (empty-unifier-set-p (literal nil 'P nil) (literal nil 'P nil)))
+        ;; 同じ定数
+        (is (empty-unifier-set-p (constant 'A) (constant 'A)))
+        ;; 同じ変数
+        (is (empty-unifier-set-p (vterm 'x) (vterm 'x)))))
 
 (test clover.tests.unify.find-most-general-unifier-set.symmetry
       ;; unify(s,t) と unify(t,s) がともに単一化子を返す(向き非依存)。

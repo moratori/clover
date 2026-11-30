@@ -55,10 +55,8 @@
            (loop :for literal1 :in literals1
                  :for unifier-set-list := 
                       (loop :for literal2 :in literals2
-                            :for us := (handler-case 
-                                           (find-most-general-unifier-set
+                            :for us := (find-most-general-unifier-set
                                              literal1 literal2)
-                                         (ununifiable-error (e) nil))
                             :if (and us (not (eq (literal.negation literal1)
                                                  (literal.negation literal2))))
                             :collect us)
@@ -110,10 +108,8 @@
          (opposite 
            (find-if #'positive-literal-p literals2))
          (us
-           (handler-case 
-               (find-most-general-unifier-set
-                 selected-literal opposite)
-             (ununifiable-error (e) nil)))
+           (find-most-general-unifier-set
+                 selected-literal opposite))
          (result
            (when us
              (let* ((res-clause-left (apply-unifier-set parent1 us))
@@ -160,10 +156,8 @@
               (pairwise-collect-if
                 (lambda (l1 l2)
                   (let ((mgu 
-                          (handler-case 
-                              (find-most-general-unifier-set
-                                l1 l2)
-                            (ununifiable-error (e) nil))))
+                          (find-most-general-unifier-set
+                                l1 l2)))
                     (cond
                       ((null mgu) (values nil nil))
                       ((not (eq (literal.negation l1) (literal.negation l2))) (values nil nil))

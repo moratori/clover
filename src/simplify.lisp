@@ -39,11 +39,7 @@
                       (eq (literal.negation l1) (literal.negation l2)))
                     (mgu
                       (when sign-check
-                        (handler-case
-                            (find-most-general-unifier-set l1 l2)
-                          (ununifiable-error (c) 
-                            (declare (ignore c))
-                            nil))))
+                        (find-most-general-unifier-set l1 l2)))
                     (generated (when mgu
                                  (remove-duplicates 
                                    (mapcar
