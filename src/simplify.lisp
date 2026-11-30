@@ -20,15 +20,11 @@
 
 
 (defmethod %remove-duplicates-literal ((clause clause))
-  (clause
-    (remove-duplicates
-      (clause.literals clause)
-      :test #'literal=)
-    (clause.parent1  clause)
-    (clause.parent2  clause)
-    (clause.unifier clause)
-    (clause.clause-type clause)
-    (clause.used-cnt clause)))
+  (clause-from clause
+               :literals 
+               (remove-duplicates
+                 (clause.literals clause)
+                 :test #'literal=)))
 
 (defmethod condensation ((clause clause))
   (labels
@@ -63,13 +59,9 @@
         (unless flag
           (return-from 
             exit 
-            (clause
-              literals
-              (clause.parent1  clause)
-              (clause.parent2  clause)
-              (clause.unifier clause)
-              (clause.clause-type clause)
-              (clause.used-cnt clause))))
+            (clause-from 
+              clause
+              :literals literals)))
         (setf literals result)))))
 
 

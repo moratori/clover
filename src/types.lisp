@@ -17,6 +17,7 @@
         :clause.unifier
         :clause.clause-type
         :clause.used-cnt
+        :clause-from
         :literal
         :literal.negation
         :literal.predicate
@@ -301,6 +302,14 @@
                          (clause.literals object))))))
              (:include logical-expression)
              (:constructor clause (literals &optional parent1 parent2 unifier clause-type used-cnt))
+             (:constructor clause-from
+              (base &key 
+                    (literals    (clause.literals base))
+                    (parent1     (clause.parent1 base))
+                    (parent2     (clause.parent2 base))
+                    (unifier     (clause.unifier base))
+                    (clause-type (clause.clause-type base))
+                    (used-cnt    (clause.used-cnt base))))
              (:conc-name clause.))
   "節を表現する構造体
    基本論理式のリストを保持する構造体"

@@ -1,7 +1,6 @@
 (defpackage clover.rename
   (:use :cl
         :clover.parameters
-        :clover.conditions
         :clover.types 
         :clover.logical-predicates
         :clover.substitute

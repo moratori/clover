@@ -53,16 +53,12 @@
       (literal.args literal))))
 
 (defmethod apply-unifier ((clause clause) (unifier unifier))
-  (clause 
+  (clause-from clause
+    :literals 
     (mapcar
       (lambda (literal)
         (apply-unifier literal unifier))
-      (clause.literals clause))
-    (clause.parent1 clause)
-    (clause.parent2 clause)
-    (clause.unifier clause)
-    (clause.clause-type clause)
-    (clause.used-cnt clause)))
+      (clause.literals clause))))
 
 (defmethod apply-unifier ((equation equation) (unifier unifier))
   (equation
@@ -122,16 +118,13 @@
       (literal.args literal))))
 
 (defmethod apply-unifier-set ((clause clause) (unifier-set unifier-set))
-  (clause
+  (clause-from 
+    clause
+    :literals 
     (mapcar
       (lambda (literal)
         (apply-unifier-set literal unifier-set))
-      (clause.literals clause))
-    (clause.parent1 clause)
-    (clause.parent2 clause)
-    (clause.unifier clause)
-    (clause.clause-type clause)
-    (clause.used-cnt clause)))
+      (clause.literals clause))))
 
 (defmethod apply-unifier-set ((equation equation) (unifier-set unifier-set))
   ;; equation は literal のサブタイプ。明示メソッドが無いと literal メソッド(args 走査)に

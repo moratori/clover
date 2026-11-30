@@ -3,7 +3,6 @@
         :clover.parameters
         :clover.conditions
         :clover.types
-        :clover.logical-predicates
         :clover.converter
         )
   (:import-from :yacc

@@ -1,7 +1,6 @@
 (defpackage clover.resolution
   (:use :cl
         :clover.parameters
-        :clover.conditions
         :clover.types 
         :clover.logical-predicates
         :clover.unify
@@ -36,21 +35,15 @@
   (let* ((literals1 (clause.literals parent1))
          (literals2 (clause.literals parent2))
          (new-parent1
-           (clause
-             (clause.literals parent1)
-             (clause.parent1 parent1)
-             (clause.parent2 parent1)
-             (clause.unifier parent1)
-             (funcall get-parent1-type parent1)
-             (1+ (clause.used-cnt parent1))))
+           (clause-from 
+             parent1
+             :clause-type (funcall get-parent1-type parent1)
+             :used-cnt (1+ (clause.used-cnt parent1))))
          (new-parent2
-           (clause
-             (clause.literals parent2)
-             (clause.parent1 parent2)
-             (clause.parent2 parent2)
-             (clause.unifier parent2)
-             (funcall get-parent2-type parent2)
-             (1+ (clause.used-cnt parent2))))
+           (clause-from 
+             parent2
+             :clause-type (funcall get-parent2-type parent2)
+             :used-cnt (1+ (clause.used-cnt parent2))))
          (all-resolvents-from-parents
            (loop :for literal1 :in literals1
                  :for unifier-set-list := 
@@ -128,20 +121,14 @@
                  (when *save-resolution-history* us)
                  (funcall get-resolvent-type resolvent))))))
     (values
-      (clause
-        (clause.literals parent1)
-        (clause.parent1 parent1)
-        (clause.parent2 parent1)
-        (clause.unifier parent1)
-        (funcall get-parent1-type parent1)
-        (1+ (clause.used-cnt parent1)))
-      (clause
-        (clause.literals parent2)
-        (clause.parent1 parent2)
-        (clause.parent2 parent2)
-        (clause.unifier parent2)
-        (funcall get-parent2-type parent2)
-        (1+ (clause.used-cnt parent2)))
+      (clause-from 
+        parent1
+        :clause-type (funcall get-parent1-type parent1)
+        :used-cnt (1+ (clause.used-cnt parent1)))
+      (clause-from 
+        parent2
+        :clause-type (funcall get-parent2-type parent2)
+        :used-cnt (1+ (clause.used-cnt parent2)))
       (when result (list result)))))
 
 
@@ -179,13 +166,10 @@
                 literals)
               :test #'alphabet-equivalent-p)))
     (values
-      (clause
-        (clause.literals clause)
-        (clause.parent1 clause)
-        (clause.parent2 clause)
-        (clause.unifier clause)
-        (funcall target-type clause)
-        (1+ (clause.used-cnt clause)))
+      (clause-from
+        clause
+        :clause-type (funcall target-type clause)
+        :used-cnt (1+ (clause.used-cnt clause)))
       all-factors)))
 
 
@@ -247,12 +231,10 @@
                (error "consequent clause is required"))
              (remove conseq clauses :test #'clause=)))
          (centerlized-clause
-           (clause 
-             (clause.literals conseq)
-             (clause.parent1 conseq)
-             (clause.parent2 conseq)
-             (clause.unifier conseq)
-             :center)))
+           (clause-from 
+             conseq 
+             :clause-type :center
+             :used-cnt 0)))
     (when (some
             (lambda (c) (null (clause.clause-type c)))
             (clause-set.clauses clause-set))

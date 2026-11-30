@@ -1,6 +1,5 @@
 (defpackage clover.logical-predicates
   (:use :cl
-        :clover.conditions
         :clover.types)
   (:import-from 
     :clover.equality
@@ -223,11 +222,7 @@
 (defmethod flip-negation ((clause clause))
   ;; 節を構成するリテラルの全てを単に否定するメソッド
   ;; 本メソッドを使用した後の、論理的意味合いの解釈については要注意
-  (clause
-    (mapcar #'flip-negation (clause.literals clause))
-    (clause.parent1 clause)
-    (clause.parent2 clause)
-    (clause.unifier clause)
-    (clause.clause-type clause)
-    (clause.used-cnt clause)))
+  (clause-from 
+    clause
+    :literals (mapcar #'flip-negation (clause.literals clause))))
 
