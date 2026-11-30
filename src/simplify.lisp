@@ -9,6 +9,9 @@
         )
   (:import-from :clover.equality
                 :literal=)
+  (:import-from :clover.lib.util
+                :pairwise-find-if
+                )
   (:export
     :full-simplify
     :incremental-simplify
@@ -27,6 +30,52 @@
     (clause.unifier clause)
     (clause.clause-type clause)
     (clause.used-cnt clause)))
+
+(defmethod condensation ((clause clause))
+  (labels
+      ((%condensation (literals)
+         (pairwise-find-if
+           (lambda (l1 l2)
+             (let* ((sign-check 
+                      (eq (literal.negation l1) (literal.negation l2)))
+                    (mgu
+                      (when sign-check
+                        (handler-case
+                            (find-most-general-unifier-set l1 l2)
+                          (ununifiable-error (c) 
+                            (declare (ignore c))
+                            nil))))
+                    (generated (when mgu
+                                 (remove-duplicates 
+                                   (mapcar
+                                     (lambda (l)
+                                       (apply-unifier-set l mgu))
+                                     literals)
+                                   :test #'literal=)))
+                    (ok 
+                      (and generated
+                           (subsumption-clause-p
+                             (clause generated) (clause literals)))))
+               (values 
+                 ok
+                 (when ok generated))))
+           literals)))
+    (loop
+      :named exit
+      :with literals := (clause.literals clause)
+      :do
+      (multiple-value-bind (flag result) (%condensation literals)
+        (unless flag
+          (return-from 
+            exit 
+            (clause
+              literals
+              (clause.parent1  clause)
+              (clause.parent2  clause)
+              (clause.unifier clause)
+              (clause.clause-type clause)
+              (clause.used-cnt clause))))
+        (setf literals result)))))
 
 
 (defmethod %include-law-of-exclude-middle-p ((clause clause))
@@ -150,7 +199,8 @@
 
 
 (defmethod full-simplify ((clause clause))
-  (%remove-duplicates-literal clause))
+  (condensation
+    (%remove-duplicates-literal clause)))
 
 (defmethod full-simplify ((clause-set clause-set))
   (let* ((clauses 

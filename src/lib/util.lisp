@@ -14,6 +14,7 @@
     :remaining-seconds
     :call-with-budget
     :pairwise-collect-if
+    :pairwise-find-if
     :permutation
     :take  
     :remove-duplicates-by-key
@@ -68,7 +69,25 @@
                   internal-time-units-per-second)
                ,vals)))))
 
+
+(defun pairwise-find-if (fn lst)
+  (loop :for (a . rest) :on lst
+        :do (dolist (b rest)
+              (multiple-value-bind (flag value) (funcall fn a b)
+                (when flag
+                  (return-from pairwise-find-if (values t value)))))
+        :finally (return (values nil nil))))
+
 (defun pairwise-collect-if (fn lst)
+  "
+         a  b  c  d
+      a  -  x  x  x
+      b     -  x  x
+      c        -  x
+      d           -
+
+  6ペアにfnを適用し、条件を満たすもののみ収集する
+  "
   (loop :for (a . rest) :on lst
         :nconc (let ((acc nil))
                  (dolist (b rest (nreverse acc))
