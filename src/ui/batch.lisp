@@ -1,12 +1,10 @@
 (defpackage clover.ui.batch
   (:use :cl
         :clover.parameters
-        :clover.conditions
         :clover.types
         :clover.parser
         :clover.logical-predicates
         :clover.clover
-        :clover.converter
         :clover.ui.util
         :ppcre
         )

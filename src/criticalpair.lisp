@@ -1,6 +1,5 @@
 (defpackage clover.criticalpair
   (:use :cl
-        :clover.parameters
         :clover.conditions
         :clover.types 
         :clover.logical-predicates

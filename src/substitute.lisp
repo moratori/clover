@@ -2,7 +2,6 @@
   (:use :cl
         :clover.conditions
         :clover.types
-        :clover.logical-predicates
         )
   (:import-from :clover.equality
                 :term=)

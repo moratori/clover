@@ -1,6 +1,5 @@
 (defpackage clover.simplify
   (:use :cl
-        :clover.parameters
         :clover.conditions
         :clover.types 
         :clover.logical-predicates

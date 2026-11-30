@@ -1,6 +1,5 @@
 (defpackage clover.converter
   (:use :cl
-        :clover.parameters
         :clover.conditions
         :clover.types
         :clover.substitute

@@ -1,13 +1,9 @@
 (defpackage clover.opener
   (:use :cl
-        :clover.parameters
         :clover.conditions
         :clover.types 
-        :clover.logical-predicates
-        :clover.unify
         :clover.simplify
         :clover.rename
-        :clover.substitute
         )
   (:import-from :clover.resolution
                 :resolution-wrapper

@@ -1,12 +1,7 @@
 (defpackage clover.rewrite
   (:use :cl
-        :clover.parameters
-        :clover.conditions
         :clover.types 
-        :clover.logical-predicates
-        :clover.unify
         :clover.substitute
-        :clover.rename
         )
   (:import-from :clover.equality
                 :term=)

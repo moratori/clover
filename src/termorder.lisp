@@ -1,6 +1,5 @@
 (defpackage clover.termorder
   (:use :cl
-        :clover.conditions
         :clover.types
         :clover.logical-predicates)
   (:import-from :clover.equality

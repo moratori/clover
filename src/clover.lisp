@@ -3,8 +3,6 @@
         :clover.parameters
         :clover.lib.search.common
         :clover.lib.search.astar
-        :clover.lib.search.iddfs
-        :clover.lib.search.dfs
         :clover.types
         :clover.logical-predicates
         :clover.heuristics

@@ -1,10 +1,8 @@
 (defpackage clover.rendertree
   (:use :cl
-        :clover.parameters
         :clover.conditions
         :clover.types 
         :clover.logical-predicates
-        :clover.unify
         )
   (:import-from :clover.equality
                 :clause=)
