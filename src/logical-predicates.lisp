@@ -20,6 +20,7 @@
     :clause-subset
     :equation-clause-p
     :tautology-p
+    :include-law-of-exclude-middle-p
     :conseq-clause-p
     :ground-term-p
     :all-argument-variable-p
@@ -72,6 +73,16 @@
 (defmethod tautology-p ((rewrite-rule rewrite-rule))
   (term= (rewrite-rule.src rewrite-rule)
          (rewrite-rule.dst rewrite-rule)))
+
+(defmethod include-law-of-exclude-middle-p ((clause clause))
+  (let ((literals (clause.literals clause)))
+    (some 
+      (lambda (lit1)
+        (some 
+          (lambda (lit2)
+            (complement-literal-p lit1 lit2))
+          literals))
+      literals))) 
 
 (defmethod ground-term-p ((term vterm))
   nil)

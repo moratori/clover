@@ -78,16 +78,6 @@
         (setf literals result)))))
 
 
-(defmethod %include-law-of-exclude-middle-p ((clause clause))
-  (let ((literals (clause.literals clause)))
-    (some 
-      (lambda (lit1)
-        (some 
-          (lambda (lit2)
-            (complement-literal-p lit1 lit2))
-          literals))
-      literals)))
-
 
 (defun %remove-independent-clause (clauses)
   (let* ((predicates
@@ -208,7 +198,7 @@
          (next-clauses ;; 重複リテラルの削除
            (mapcar #'full-simplify clauses))
          (next-clauses ;; トートロジーを含む節の削除
-           (remove-if #'%include-law-of-exclude-middle-p next-clauses))
+           (remove-if #'include-law-of-exclude-middle-p next-clauses))
          (next-clauses ;; subsumption
            (%remove-subsumption next-clauses))
          (next-clauses ;; アルファベット同値な節ペアのうち1つを削除
@@ -239,7 +229,7 @@
          (next-clauses ;; 重複リテラルの削除
            (mapcar #'incremental-simplify clauses))
          (next-clauses ;; トートロジーを含む節の削除
-           (remove-if #'%include-law-of-exclude-middle-p next-clauses))
+           (remove-if #'include-law-of-exclude-middle-p next-clauses))
          (next-clauses ;; subsumption
            (%remove-subsumption-incremental next-clauses))
          (next-clauses ;; アルファベット同値な節ペアのうち1つを削除
