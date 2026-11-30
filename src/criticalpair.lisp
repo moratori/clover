@@ -12,8 +12,6 @@
                 :term=
                 :unifier-set=
                 :equation=)
-  (:import-from :clover.termorder
-                :term<)
   (:import-from :clover.canonicalization
                 :canonical-equation-key)
   (:import-from :clover.lib.util

@@ -10,8 +10,6 @@
         )
   (:import-from :clover.equality
                 :term=)
-  (:import-from :clover.termorder
-                :term<)
   (:export
     :rewrite
     :rewrite-final

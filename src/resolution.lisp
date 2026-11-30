@@ -14,8 +14,6 @@
   (:import-from :clover.equality
                 :literal=
                 :clause=)
-  (:import-from :alexandria
-                :shuffle)
   (:import-from :clover.selection
                 :select-literal
                 )

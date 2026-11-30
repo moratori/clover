@@ -16,8 +16,7 @@
                 )
   (:import-from :clover.equality
                 :term=
-                :term/=
-                :clause=)
+                :term/=)
   (:import-from :clover.canonicalization
                 :canonical-clause-string)
   (:import-from :clover.rewrite
