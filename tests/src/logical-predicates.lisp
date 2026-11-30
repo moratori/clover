@@ -137,3 +137,22 @@
                             (clause (list (literal t 'Q nil)))))) 
       )
 
+
+(test clover.tests.logical-predicates.include-law-of-exclude-middle-p
+
+      (is (include-law-of-exclude-middle-p
+            (clause (list (literal nil 'P (list (fterm 'g (list (vterm 'x)))))
+                          (literal t 'P   (list (fterm 'g (list (vterm 'x)))))))))
+
+      (is (not (include-law-of-exclude-middle-p
+                 (clause (list (literal nil 'P (list (fterm 'g (list (vterm 'x)))
+                                                     (fterm 'h (list (vterm 'x)))))
+                               (literal t 'P   (list (fterm 'g (list (vterm 'x))))))))))
+
+      (is (not (include-law-of-exclude-middle-p
+                 (clause (list 
+                           (literal nil 'P   (list (fterm 'g (list (vterm 'x)))))
+                           (literal t 'P (list (fterm 'g (list (vterm 'x)))
+                                                 (fterm 'h (list (vterm 'x))))))))))
+
+      )
