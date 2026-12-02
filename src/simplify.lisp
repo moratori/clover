@@ -19,12 +19,13 @@
 (in-package :clover.simplify)
 
 
-(defmethod %remove-duplicates-literal ((clause clause))
-  (clause-from clause
-               :literals 
-               (remove-duplicates
-                 (clause.literals clause)
-                 :test #'literal=)))
+(defmethod remove-duplicates-literal ((clause clause))
+  (clause-from 
+    clause
+    :literals 
+    (remove-duplicates
+      (clause.literals clause)
+      :test #'literal=)))
 
 (defmethod condensation ((clause clause))
   (labels
@@ -63,6 +64,63 @@
               clause
               :literals literals)))
         (setf literals result)))))
+
+(defmethod full-simplify ((clause clause))
+  (condensation
+    (remove-duplicates-literal clause)))
+
+(defmethod full-simplify ((clause-set clause-set))
+  (let* ((clauses 
+           (clause-set.clauses clause-set))
+         (next-clauses ;; トートロジーを含む節の削除
+           (remove-if #'include-law-of-exclude-middle-p clauses))
+         (next-clauses ;; 単一述語の除去
+           (%remove-independent-clause next-clauses))
+         (next-clauses ;; 重複リテラルの削除
+           (mapcar #'full-simplify next-clauses)) 
+         (next-clauses ;; subsumption
+           (%remove-subsumption next-clauses))
+         #|
+         ;; subsumptionにより、アルファベット同値な除去は働かないはず
+         (next-clauses ;; アルファベット同値な節ペアのうち1つを削除
+           (remove-duplicates next-clauses :test #'alphabet-equivalent-p))
+         |#
+         )
+    (clause-set
+      next-clauses
+      (clause-set.resolution-mode clause-set))))
+
+(defmethod incremental-simplify ((clause clause))
+  ;; 節についてはfullと同じ
+  (full-simplify clause))
+
+(defmethod incremental-simplify :before ((clause-set clause-set))
+  (when (< 1 (count-if 
+              (lambda (c) 
+                (eq (clause.clause-type c) :center))
+              (clause-set.clauses clause-set)))
+    (error (make-condition 'multiple-clause-found
+                           :message ":center"))))
+
+(defmethod incremental-simplify ((clause-set clause-set))
+  ;; 実行コストの高い subsumption 規則については特別な実装に差し替える
+  (let* ((clauses 
+           (clause-set.clauses clause-set))
+         (next-clauses ;; トートロジーを含む節の削除
+           (remove-if #'include-law-of-exclude-middle-p clauses))
+         (next-clauses ;; 単一述語の除去
+           (%remove-independent-clause next-clauses))
+         (next-clauses ;; 重複リテラルの削除
+           (mapcar #'incremental-simplify next-clauses))
+         (next-clauses ;; subsumption
+           (%remove-subsumption-incremental next-clauses))
+         (next-clauses ;; アルファベット同値な節ペアのうち1つを削除
+           (remove-duplicates next-clauses :test #'alphabet-equivalent-p)))
+    (clause-set
+      next-clauses
+      (clause-set.resolution-mode clause-set))))
+ 
+
 
 
 
@@ -158,72 +216,4 @@
                   ((clover.unify::%subsumption-clause-p-renamed-in-advance bj rc)
                    (setf (aref removed cidx) t))))))
           (loop :for i :below n :unless (aref removed i) :collect (aref vec i))))))
-
-(defun %remove-alphabet-equal-clause (clauses)
-  (loop 
-    :for target-clause :in clauses
-    :for i :from 0
-    :for alphabet-clause := 
-    (loop
-      :named exit
-      :for clause :in clauses
-      :for j :from 0
-      :if (and (> j i)
-               (alphabet-equivalent-p clause target-clause))
-      :do (return-from exit t))
-    :if (not alphabet-clause)
-    :collect target-clause))
-
-
-(defmethod full-simplify ((clause clause))
-  (condensation
-    (%remove-duplicates-literal clause)))
-
-(defmethod full-simplify ((clause-set clause-set))
-  (let* ((clauses 
-           (clause-set.clauses clause-set))
-         (next-clauses ;; 重複リテラルの削除
-           (mapcar #'full-simplify clauses))
-         (next-clauses ;; トートロジーを含む節の削除
-           (remove-if #'include-law-of-exclude-middle-p next-clauses))
-         (next-clauses ;; subsumption
-           (%remove-subsumption next-clauses))
-         (next-clauses ;; アルファベット同値な節ペアのうち1つを削除
-           (%remove-alphabet-equal-clause next-clauses))
-         (next-clauses ;; 単一述語の除去
-           (%remove-independent-clause next-clauses)))
-    (clause-set
-      next-clauses
-      (clause-set.resolution-mode clause-set))))
-
-
-(defmethod incremental-simplify ((clause clause))
-  ;; 節についてはfullと同じ
-  (full-simplify clause))
-
-(defmethod incremental-simplify :before ((clause-set clause-set))
-  (when (< 1 (count-if 
-              (lambda (c) 
-                (eq (clause.clause-type c) :center))
-              (clause-set.clauses clause-set)))
-    (error (make-condition 'multiple-clause-found
-                           :message ":center"))))
-
-(defmethod incremental-simplify ((clause-set clause-set))
-  ;; 実行コストの高い subsumption 規則については特別な実装に差し替える
-  (let* ((clauses 
-           (clause-set.clauses clause-set))
-         (next-clauses ;; 重複リテラルの削除
-           (mapcar #'incremental-simplify clauses))
-         (next-clauses ;; トートロジーを含む節の削除
-           (remove-if #'include-law-of-exclude-middle-p next-clauses))
-         (next-clauses ;; subsumption
-           (%remove-subsumption-incremental next-clauses))
-         (next-clauses ;; アルファベット同値な節ペアのうち1つを削除
-           (%remove-alphabet-equal-clause next-clauses))
-         (next-clauses ;; 単一述語の除去
-           (%remove-independent-clause next-clauses)))
-    (clause-set
-      next-clauses
-      (clause-set.resolution-mode clause-set))))
 

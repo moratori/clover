@@ -7,6 +7,10 @@
     :term/=
     :literal=
   )
+  (:import-from
+    :clover.lib.util
+    :pairwise-find-if
+    )
   (:export
     :complement-literal-p
     :has-parent-p
@@ -74,14 +78,9 @@
          (rewrite-rule.dst rewrite-rule)))
 
 (defmethod include-law-of-exclude-middle-p ((clause clause))
-  (let ((literals (clause.literals clause)))
-    (some 
-      (lambda (lit1)
-        (some 
-          (lambda (lit2)
-            (complement-literal-p lit1 lit2))
-          literals))
-      literals))) 
+  (pairwise-find-if
+    #'complement-literal-p
+    (clause.literals clause))) 
 
 (defmethod ground-term-p ((term vterm))
   nil)
