@@ -1409,3 +1409,27 @@
                       (fterm 'plus (list (vterm 'v) (constant 'ZERO)))
                       (vterm 'v)))))))
 
+
+(test clover.tests.unify.alphabet-equivalent-p.as-remove-duplicates-test
+      ;; 節の簡約(clover.simplify)は、変数名だけが違う節(変種)の重複を
+      ;; (remove-duplicates 節のリスト :test #'alphabet-equivalent-p) で取り除く。
+      ;; その使い方が成り立つこと、つまり変種は1つにまとまり、変種でない節は残ることの固定。
+      ;; (以前の clover.tests.simplify.%remove-alphabet-equal-clause の検査を引き継いでいる。)
+      (flet ((dedupe (clauses)
+               (remove-duplicates clauses :test #'alphabet-equivalent-p)))
+        (let ((c1 (clause (list (literal nil 'P (list (vterm 'x))))))
+              (c2 (clause (list (literal nil 'P (list (vterm 'y))))))
+              (c3 (clause (list (literal nil 'P (list (vterm 'z))))))
+              (q  (clause (list (literal nil 'Q (list (vterm 'x)))))))
+          ;; 変種2節 → 1件。
+          (is (= 1 (length (dedupe (list c1 c2)))))
+          ;; 変種3節 → 1件。
+          (is (= 1 (length (dedupe (list c1 c2 c3)))))
+          ;; 変種でない節(P(x) と Q(x))は両方残る。
+          (is (= 2 (length (dedupe (list c1 q)))))
+          ;; 変種の間に別の節が挟まっていても、変種は1件になる。
+          (is (= 2 (length (dedupe (list c1 q c2 c3)))))
+          ;; 並び順を変えても、残る件数は同じ(判定が対称であること)。
+          (is (= 2 (length (dedupe (list c3 c2 q c1)))))
+          ;; 残るのは最後に現れた節(remove-duplicates の既定の動作)。
+          (is (eq c3 (first (dedupe (list c1 c2 c3))))))))
