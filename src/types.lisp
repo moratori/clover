@@ -40,6 +40,11 @@
         :unifier.dst
         :unifier-set
         :unifier-set.unifiers
+        :binding
+        :binding.src
+        :binding.dst
+        :binding-set
+        :binding-set.bindings
         :equation-set
         :equation-set.equations
         :rewrite-rule
@@ -118,6 +123,17 @@
 
 (deftype %unifier-set ()
   '(satisfies %%unifier-set))
+
+
+(defun %%binding-set (obj)
+  (and
+    (listp obj)
+    (every (lambda (x)
+             (typep x 'binding))
+           obj)))
+
+(deftype %binding-set ()
+  '(satisfies %%binding-set))
 
 
 (defun %%rewrite-rule-set (obj)
@@ -255,9 +271,7 @@
   "
   書き換え元、書き換え先を保持する。srcは必ずvterm
 
-  ふたつの目的で使用する。
-  1. 単一化子を保持する構造体 (両方向)
-  2. パターンマッチ(型方向)
+  単一化子(両方向)を保持する目的で使用する
   "
    (src (error "default value required") :type vterm :read-only t)
    (dst (error "default value required") :type term  :read-only t))
@@ -272,6 +286,59 @@
              (:conc-name unifier-set.))
   (unifiers nil :type %unifier-set :read-only t))
 
+
+(defstruct (binding
+             (:print-object
+               (lambda (object stream)
+                 (format stream "~A->~A"
+                         (binding.src object)
+                         (binding.dst object))))
+             (:constructor binding (src dst))
+             (:conc-name binding.))
+  "
+  書き換え元、書き換え先を保持する。srcは必ずvterm
+
+  matchの結果(片方向)を保持するために用いる。
+  "
+   (src (error "default value required") :type vterm :read-only t)
+   (dst (error "default value required") :type term  :read-only t))
+
+
+(defstruct (binding-set
+             (:print-object
+               (lambda (object stream)
+                 (format stream "{~{~A~^,~}}"
+                         (binding-set.bindings object))))
+             (:constructor binding-set (bindings))
+             (:conc-name binding-set.))
+  (bindings nil :type %binding-set :read-only t))
+
+
+(defstruct (rewrite-rule
+             (:print-object
+               (lambda (object stream)
+                 (format stream "~A -> ~A"
+                         (rewrite-rule.src object)
+                         (rewrite-rule.dst object))))
+             (:constructor rewrite-rule (src dst))
+             (:conc-name rewrite-rule.))
+  "書き換え規則を保持する。
+
+  unifier構造体との差異は、srcにftermが来ることを許すこと
+  例：f (x) -> g (x)
+  "
+   (src (error "default value required") :type term  :read-only t)
+   (dst (error "default value required") :type term  :read-only t))
+
+
+(defstruct (rewrite-rule-set
+             (:print-object
+               (lambda (object stream)
+                 (format stream "{~{~A~^,~}}"
+                         (rewrite-rule-set.rewrite-rules object))))
+             (:constructor rewrite-rule-set (rewrite-rules))
+             (:conc-name rewrite-rule-set.))
+  (rewrite-rules nil :type %rewrite-rule-set :read-only t)) 
 
 (defstruct logical-expression)
 
@@ -367,29 +434,6 @@
              (:conc-name equation-set.))
   "等式の集合を表現する構造体"
   (equations nil :type %equation-set :read-only t))
-
-
-(defstruct (rewrite-rule
-             (:print-object
-               (lambda (object stream)
-                 (format stream "~A -> ~A"
-                         (rewrite-rule.src object)
-                         (rewrite-rule.dst object))))
-             (:constructor rewrite-rule (src dst))
-             (:conc-name rewrite-rule.))
-  "書き換え規則を保持する。unifier構造体との差異は、srcにftermが来ることを許すこと"
-   (src (error "default value required") :type term  :read-only t)
-   (dst (error "default value required") :type term  :read-only t))
-
-
-(defstruct (rewrite-rule-set
-             (:print-object
-               (lambda (object stream)
-                 (format stream "{~{~A~^,~}}"
-                         (rewrite-rule-set.rewrite-rules object))))
-             (:constructor rewrite-rule-set (rewrite-rules))
-             (:conc-name rewrite-rule-set.))
-  (rewrite-rules nil :type %rewrite-rule-set :read-only t))
 
 
 (defstruct (function-symbol-ordering
