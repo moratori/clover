@@ -252,8 +252,13 @@
                          (unifier.dst object))))
              (:constructor unifier (src dst))
              (:conc-name unifier.))
-  "単一化子を保持する構造体
-   書き換え元、書き換え先を保持する"
+  "
+  書き換え元、書き換え先を保持する。srcは必ずvterm
+
+  ふたつの目的で使用する。
+  1. 単一化子を保持する構造体 (両方向)
+  2. パターンマッチ(型方向)
+  "
    (src (error "default value required") :type vterm :read-only t)
    (dst (error "default value required") :type term  :read-only t))
 
