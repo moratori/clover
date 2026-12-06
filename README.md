@@ -84,7 +84,7 @@ Each test is an ordinary function, so a single test can be run by calling its
 symbol directly:
 
 ```lisp
-(clover.tests.subsumption::clover.tests.subsumption.subsumption-clause-p.boundary)
+(clover.tests.subsumption::clover.tests.subsumption.theta-subsume-p.boundary)
 ```
 
 To run only the tests belonging to a particular package, filter `1am:*tests*`

@@ -1,13 +1,13 @@
 ;;;; 包摂と、変種(変数名だけが違うこと)の判定のテスト
-;;;;   clover.subsumption:subsumption-clause-p … 節 C が節 D を包摂するか
+;;;;   clover.subsumption:theta-subsume-p … θ-包摂
+;;;;   clover.subsumption:strict-theta-subsume-p … 厳密な θ-包摂(1対1)
 ;;;;   clover.subsumption:alphabet-equivalent-p … 項・節・等式・書き換え規則などが変種か
-;;;;   clover.subsumption:theta-subsume-p … θ-包摂(このファイルの後半)
-;;;;   clover.subsumption:strict-theta-subsume-p … 厳密な θ-包摂(このファイルの後半)
 ;;;;
-;;;; 以前は src/unify.lisp にあった関数で、テストも単一化のテストと同じファイル(当時の tests/src/unify.lisp)にあった。
-;;;; 関数が src/subsumption.lisp へ移ったのに合わせて、テストもここへ移した。
-;;;; テストの中身は変えていない(テスト名の clover.tests.unify を
-;;;; clover.tests.subsumption に替えただけ)。
+;;;; 前半の theta-subsume-p のテスト(reflexivity, sign-sensitivity, greedy-incompleteness,
+;;;; test1〜test3, boundary)は、以前の包摂関数 subsumption-clause-p (単一化で実装。削除済み)の
+;;;; テストだったもの。入力と期待値はそのままで、呼ぶ関数だけを theta-subsume-p に替えてある。
+;;;; subsumption-clause-p は「c1 のリテラル数が c2 以下」という条件つきの θ-包摂だったが、
+;;;; これらのテストの期待値は、その条件があってもなくても同じになる。
 
 (defpackage clover.tests.subsumption
   (:use :cl
@@ -28,96 +28,84 @@
                 :clause=))
 (in-package :clover.tests.subsumption)
 
-(test clover.tests.subsumption.subsumption-clause-p.reflexivity
-      ;; 横展開調査で判明した不具合: subsumption-clause-p が反射律を満たさない。
-      ;; 任意の節は恒等代入で自分自身を包摂するはずだが、{P(x),P(A)} 型
-      ;; （変数のみのリテラル＋別リテラル）は自分自身を包摂しない。
-      ;; 原因: %%collect-disagreement-set((vterm)(vterm)) が同一変数でも恒等
-      ;; 単一化子 x:=x を生成し、貪欲マッチで P(A) も先頭 P(x) に当たって x:=A を
-      ;; 要求 → consistent-unifier-set-p が x:=x と x:=A の衝突で偽 → NIL。
-      ;; → 下記は現実装では FAIL する。
+(test clover.tests.subsumption.theta-subsume-p.reflexivity
+      ;; 反射律: どの節も、何も代入しなければ自分自身を包摂する。
+      ;; {P(x),P(A)} は、以前の実装が自分自身を包摂しないと誤って答えた形。
+      ;; (P(A) を先頭の P(x) に当てて x:=A とし、P(x) 自身の x:=x と矛盾させていた。)
       (let ((c (clause (list (literal nil 'P (list (vterm 'x)))
                              (literal nil 'P (list (constant 'A)))))))
-        (is (subsumption-clause-p c c)))
-      ;; 対照: 変数のみの節は反射律 OK（現状でも T）
+        (is (theta-subsume-p c c)))
+      ;; 対照: 変数だけの節
       (let ((c (clause (list (literal nil 'P (list (vterm 'x)))
                              (literal nil 'P (list (vterm 'y)))))))
-        (is (subsumption-clause-p c c))))
+        (is (theta-subsume-p c c))))
 
-(test clover.tests.subsumption.subsumption-clause-p.sign-sensitivity
-      ;; 横展開調査で判明した不具合: subsumption-clause-p がリテラルの符号(negation)を
-      ;; 無視して貪欲マッチするため偽陰性になる。
-      ;; {P(x)} は P(x)->P(B) で {¬P(A), P(B)} を包摂する（本来 T）が、符号を無視して
-      ;; 先頭の ¬P(A) に当たり x:=A に確定 → 後段の符号厳密な clause-subset が満たせず
-      ;; NIL を返す。→ 下記は現実装では FAIL する。
-      (is (subsumption-clause-p
+(test clover.tests.subsumption.theta-subsume-p.sign-sensitivity
+      ;; 符号の違うリテラルを相手に選んで、そこで決め打ちしないこと。
+      ;; {P(x)} は x:=B で {¬P(A), P(B)} を包摂する。
+      ;; 以前の実装は、符号を見ずに先頭の ¬P(A) を相手にして x:=A と決め、包摂しないと誤って答えた。
+      (is (theta-subsume-p
             (clause (list (literal nil 'P (list (vterm 'x)))))
             (clause (list (literal t 'P (list (constant 'A)))
                           (literal nil 'P (list (constant 'B)))))))
-      ;; 対照: 同じ意味で並び順を入れ替える（P(B) を先頭に）と現状でも T。
-      ;; ＝結果が節の並び順に依存していることの実証。
-      (is (subsumption-clause-p
+      ;; 対照: P(B) を先頭にした並び。答えが並び順によらないことを確かめる。
+      (is (theta-subsume-p
             (clause (list (literal nil 'P (list (vterm 'x)))))
             (clause (list (literal nil 'P (list (constant 'B)))
                           (literal t 'P (list (constant 'A))))))))
 
-(test clover.tests.subsumption.subsumption-clause-p.greedy-incompleteness
-      ;; 横展開調査で判明した不具合: subsumption-clause-p の内側ループが
-      ;; 「先頭に出会った単一化可能な lit2 へ確定」する貪欲マッチで、選択に
-      ;; バックトラックが無いため、包摂判定として不完全（偽陰性を返し得る）。
+(test clover.tests.subsumption.theta-subsume-p.greedy-incompleteness
+      ;; 最初に合った相手で決め打ちせず、行き詰まったら別の相手を試すこと。
       ;;
       ;;   C = {P(x), Q(x)}        （x を共有）
       ;;   D = {P(A), P(B), Q(B)}
       ;;
-      ;; 真の包摂: θ = {x:=B} で Cθ = {P(B), Q(B)} ⊆ D。よって C は D を包摂する（本来 T）。
-      ;; 貪欲マッチの挙動: P(x) を D 先頭の P(A) に当てて x:=A を確定 →
-      ;;   Q(x) は Q(B) で x:=B を要求 → consistent-unifier-set-p が矛盾で偽 → NIL。
-      ;;   正解は P(x) を 2 番目の P(B) に当てることだが、先頭確定のため到達できない。
-      ;; → 下記は（恒等単一化子・符号の修正後も）依然 FAIL する。
-      (is (subsumption-clause-p
+      ;; x:=B で Cθ = {P(B), Q(B)} ⊆ D なので、C は D を包摂する。
+      ;; P(x) を D の先頭の P(A) に当てて x:=A と決めてしまうと、Q(x) の相手がなくなる。
+      ;; P(x) を2番目の P(B) に当て直す必要がある。
+      (is (theta-subsume-p
             (clause (list (literal nil 'P (list (vterm 'x)))
                           (literal nil 'Q (list (vterm 'x)))))
             (clause (list (literal nil 'P (list (constant 'A)))
                           (literal nil 'P (list (constant 'B)))
                           (literal nil 'Q (list (constant 'B)))))))
-      ;; 対照: D を並べ替えて P(B) を先頭にすると、貪欲マッチでも P(x)->P(B) を
-      ;; 先に確定でき、現状でも T になる。＝結果が D の並び順に依存することの実証。
-      (is (subsumption-clause-p
+      ;; 対照: D を並べ替えて P(B) を先頭にした並び。答えが並び順によらないことを確かめる。
+      (is (theta-subsume-p
             (clause (list (literal nil 'P (list (vterm 'x)))
                           (literal nil 'Q (list (vterm 'x)))))
             (clause (list (literal nil 'P (list (constant 'B)))
                           (literal nil 'P (list (constant 'A)))
                           (literal nil 'Q (list (constant 'B))))))))
 
-(test clover.tests.subsumption.subsumption-clause-p.test1
-      (is (subsumption-clause-p
+(test clover.tests.subsumption.theta-subsume-p.test1
+      (is (theta-subsume-p
               (clause (list (literal nil 'P 
                                      (list (vterm 'x)))))
               (clause (list (literal nil 'P 
                                      (list (fterm 'f (list (vterm 'y)))))
                             (literal t 'Q
                                      (list (vterm 'y) (vterm 'z)))))))
-      (is (subsumption-clause-p
+      (is (theta-subsume-p
               (clause (list (literal nil 'P 
                                      (list (vterm 'x)))))
               (clause (list (literal nil 'P 
                                      (list (fterm 'g (list (vterm 'y)))))
                             (literal nil 'Q
                                      (list (vterm 'y)))))))
-      (is (subsumption-clause-p
+      (is (theta-subsume-p
               (clause (list (literal nil 'P 
                                      (list (vterm 'x) (vterm 'y)))))
               (clause (list (literal nil 'P 
                                      (list (constant 'A ) (constant 'B )))
                             (literal nil 'Q
                                      (list (constant 'A ) (constant 'B )))))))
-      (is (subsumption-clause-p
+      (is (theta-subsume-p
               (clause (list (literal nil 'P 
                                      (list (vterm 'x) (vterm 'y)))))
               (clause (list (literal nil 'P 
                                      (list (constant 'A ) 
                                            (fterm 'f (list (vterm 'z)))))))))
-      (is (subsumption-clause-p
+      (is (theta-subsume-p
               (clause (list (literal nil 'P 
                                      (list (vterm 'x) (vterm 'y)))
                             (literal nil 'Q
@@ -135,8 +123,8 @@
                                      (list (constant 'A )
                                            (fterm 'f (list (vterm 'z))))))))))
 
-(test clover.tests.subsumption.subsumption-clause-p.test2
-      (is (not (subsumption-clause-p
+(test clover.tests.subsumption.theta-subsume-p.test2
+      (is (not (theta-subsume-p
                  (clause (list (literal nil 'P
                                         (list (vterm 'x)))
                                (literal nil 'Q
@@ -147,25 +135,25 @@
                                         (list (vterm 'w) (constant 'B )))
                                (literal nil 'R
                                         (list (vterm 'w) (vterm 'z))))))))
-      (is (not (subsumption-clause-p
+      (is (not (theta-subsume-p
                  (clause (list (literal nil 'P
                                         (list (vterm 'x) (vterm 'y)))))
                  (clause (list (literal t 'P
                                         (list (constant 'A ) (constant 'B )))
                                (literal nil 'Q
                                         (list (constant 'A ) (constant 'B ))))))))
-      (is (not (subsumption-clause-p
+      (is (not (theta-subsume-p
                  (clause (list (literal nil 'P
                                         (list (constant 'A )))))
                  (clause (list (literal nil 'P
                                         (list (vterm 'x)))
                                (literal t 'Q
                                         (list (vterm 'x))))))))
-      (is (not (subsumption-clause-p
+      (is (not (theta-subsume-p
                  (clause (list (literal nil 'P nil)))
                  (clause (list (literal t 'P nil))))))
 
-      (is (not (subsumption-clause-p
+      (is (not (theta-subsume-p
               (clause (list (literal nil 'P (list (vterm 'x)))
                             (literal nil 'Q (list (vterm 'x) (vterm 'z)))))
               (clause (list (literal nil 'P (list (constant 'A )))
@@ -173,8 +161,8 @@
                             (literal nil 'R (list (vterm 'w))))))))
       )
 
-(test clover.tests.subsumption.subsumption-clause-p.test3
-      (is (subsumption-clause-p
+(test clover.tests.subsumption.theta-subsume-p.test3
+      (is (theta-subsume-p
               (clause (list (literal nil 'P (list (vterm 'x)))
                             (literal nil 'Q (list (vterm 'y) (vterm 'z)))))
               (clause (list (literal nil 'P (list (constant 'A )))
@@ -754,34 +742,34 @@
       (is (alphabet-equivalent-p (equation-set nil) (equation-set nil))))
 
 
-(test clover.tests.subsumption.subsumption-clause-p.boundary
-      ;; 部分割り当ての早期枝刈り版 subsumption-clause-p の境界・退化ケース。
-      ;; 空節(リテラル0個)の clause1 は任意の節を包摂する。
-      ;; （長さ0で長さガードを通過し、割り当て対象が無いので空節に対する clause-subset が T。）
-      (is (subsumption-clause-p
+(test clover.tests.subsumption.theta-subsume-p.boundary
+      ;; 境界・退化ケース。
+      ;; 空節(リテラル0個)の clause1 は任意の節を包摂する(相手を決めるリテラルがない)。
+      (is (theta-subsume-p
             (clause nil)
             (clause (list (literal nil 'P (list (constant 'A)))))))
       ;; 空節 vs 空節 も T。
-      (is (subsumption-clause-p (clause nil) (clause nil)))
-      ;; clause1 が clause2 より長ければ長さガードで NIL。
-      (is (not (subsumption-clause-p
+      (is (theta-subsume-p (clause nil) (clause nil)))
+      ;; {P(x),Q(y)} は {P(A)} を包摂しない(Q(y) の相手になるリテラルがない)。
+      ;; theta-subsume-p にリテラル数の条件はないので、理由は長さではない。
+      (is (not (theta-subsume-p
                  (clause (list (literal nil 'P (list (vterm 'x)))
                                (literal nil 'Q (list (vterm 'y)))))
                  (clause (list (literal nil 'P (list (constant 'A))))))))
       ;; 重複リテラル {P(x),P(x)} は {P(A),P(B)} を包摂する（x:=A で {P(A),P(A)} ⊆ {P(A),P(B)}）。
-      (is (subsumption-clause-p
+      (is (theta-subsume-p
             (clause (list (literal nil 'P (list (vterm 'x)))
                           (literal nil 'P (list (vterm 'x)))))
             (clause (list (literal nil 'P (list (constant 'A)))
                           (literal nil 'P (list (constant 'B)))))))
       ;; 同長で順列を要する包摂 {P(x),Q(y)} vs {Q(B),P(A)} → T（探索が節の並び順を跨ぐ）。
-      (is (subsumption-clause-p
+      (is (theta-subsume-p
             (clause (list (literal nil 'P (list (vterm 'x)))
                           (literal nil 'Q (list (vterm 'y)))))
             (clause (list (literal nil 'Q (list (constant 'B)))
                           (literal nil 'P (list (constant 'A)))))))
       ;; 変数共有が壊れる {P(x),Q(x)} vs {P(A),Q(B)} → NIL（x が A と B で矛盾）。
-      (is (not (subsumption-clause-p
+      (is (not (theta-subsume-p
                  (clause (list (literal nil 'P (list (vterm 'x)))
                                (literal nil 'Q (list (vterm 'x)))))
                  (clause (list (literal nil 'P (list (constant 'A)))
@@ -1177,17 +1165,26 @@
                                       (list (%pos 'P (first (last variables)) (first variables)))))))
             (is (equal '(nil nil) (answers-within-limit ring (chain constants))))))))
 
-(test clover.tests.subsumption.theta-subsume-p.agrees-with-subsumption-clause-p
-      ;; 書き直しの安全網: 従来の subsumption-clause-p (単一化で実装)は、
-      ;; 「c1 のリテラル数が c2 以下」という条件つきの θ-包摂を判定している。
-      ;; 乱数で作った節の組について、新しい theta-subsume-p に同じ条件を足したものと
-      ;; 答えが一致することを確かめる。
-      ;; (subsumption-clause-p を theta-subsume-p で書き直した後は、自明に成り立つ。)
+(test clover.tests.subsumption.theta-subsume-p.random-clauses
+      ;; 乱数で作った節のうち、正しい答えを別の方法で求められる2つの場合を確かめる。
+      ;;
+      ;; (1) 代入で作った組: c1 に代入 σ を施したものへ、余分なリテラルを足して c2 を作る。
+      ;;     作り方から、c1 は c2 を必ず θ-包摂する。
+      ;;     c1σ のリテラルがすべて異なっていれば、厳密にも θ-包摂する。
+      ;; (2) c1 に変数がない組: 包摂は「c1 のリテラルがすべて c2 の中にある」ことと同じになる。
+      ;;     c1 にも c2 にも重複するリテラルはないので、厳密な θ-包摂も同じ答えになる。
+      ;;
+      ;; 以前はこの位置で、削除前の包摂関数 subsumption-clause-p (単一化で実装)と
+      ;; 「リテラル数の条件 + theta-subsume-p」の答えを、乱数の節3,000組で比べていた。
+      ;; 削除の直前まで全組で一致していた。比べる相手がなくなったので、このテストに置き換えた。
       (let ((state 20261207)
             (pool-1 (list (vterm 'x) (vterm 'y) (vterm 'z) (constant 'A) (constant 'B)))
             (pool-2 (list (vterm 'u) (vterm 'v) (vterm 'x) (constant 'A) (constant 'B)))
-            (disagreements nil)
-            (positive 0))
+            (ground-pool (list (constant 'A) (constant 'B)))
+            (failures nil)
+            (strict-checked 0)
+            (ground-positive 0)
+            (ground-negative 0))
         (labels ((next (n)
                    ;; 実装に依存しない、決まった乱数列
                    (setf state (mod (+ (* state 1103515245) 12345) 2147483648))
@@ -1201,27 +1198,62 @@
                    (if (zerop (next 2))
                        (literal (zerop (next 4)) 'P (list (random-term pool)))
                        (literal (zerop (next 4)) 'Q (list (random-term pool) (random-term pool)))))
-                 (random-clause (pool max-length)
-                   (clause (remove-duplicates
-                             (loop :repeat (1+ (next max-length))
-                                   :collect (random-literal pool))
-                             :test #'clover.equality:literal=))))
-          (dotimes (i 3000)
-            (let* ((c1 (random-clause pool-1 3))
-                   (c2 (random-clause pool-2 4))
-                   (old (and (subsumption-clause-p c1 c2) t))
-                   (new (and (<= (length (clause.literals c1)) (length (clause.literals c2)))
-                             (theta-subsume-p c1 c2)
-                             t)))
-              (when old (incf positive))
-              (unless (eq old new)
-                (push (list c1 c2 old new) disagreements))))
-          (when disagreements
-            (format t "~&[theta-subsume-p vs subsumption-clause-p] ~D disagreements, e.g.:~%"
-                    (length disagreements))
-            (loop :for (c1 c2 old new) :in (subseq (reverse disagreements) 0 (min 5 (length disagreements)))
-                  :do (format t "~&    [~A] vs [~A]: subsumption-clause-p=~A theta-subsume-p=~A~%"
-                              c1 c2 old new)))
-          ;; 空振りでないこと: 包摂が成立する組が、ある程度含まれている。
-          (is (< 100 positive))
-          (is (null disagreements)))))
+                 (without-duplicates (literals)
+                   (remove-duplicates literals :test #'clover.equality:literal=))
+                 (random-literals (pool min-length max-length)
+                   (without-duplicates
+                     (loop :repeat (+ min-length (next (1+ (- max-length min-length))))
+                           :collect (random-literal pool))))
+                 (substitute-term (term sigma)
+                   ;; sigma は (変数名 . 項) の連想リスト。置き換えは1回だけ(置き換えた先は触らない)。
+                   (cond
+                     ((typep term 'vterm)
+                      (let ((hit (assoc (vterm.var term) sigma)))
+                        (if hit (cdr hit) term)))
+                     ((typep term 'constant) term)
+                     (t (fterm (fterm.fsymbol term)
+                               (mapcar (lambda (arg) (substitute-term arg sigma))
+                                       (fterm.args term))))))
+                 (substitute-literal (lit sigma)
+                   (literal (literal.negation lit)
+                            (literal.predicate lit)
+                            (mapcar (lambda (arg) (substitute-term arg sigma))
+                                    (literal.args lit))))
+                 (all-in-p (literals1 literals2)
+                   (every (lambda (l) (member l literals2 :test #'clover.equality:literal=))
+                          literals1)))
+          (dotimes (i 2000)
+            ;; (1) 代入で作った組
+            (let* ((c1-literals (random-literals pool-1 1 3))
+                   (sigma (list (cons 'x (random-term pool-2))
+                                (cons 'y (random-term pool-2))
+                                (cons 'z (random-term pool-2))))
+                   (image (mapcar (lambda (l) (substitute-literal l sigma)) c1-literals))
+                   (extra (random-literals pool-2 0 2))
+                   (c1 (clause c1-literals))
+                   (c2 (clause (without-duplicates (append extra image)))))
+              (unless (theta-subsume-p c1 c2)
+                (push (list "代入で作った組を θ-包摂しない" c1 c2) failures))
+              (when (= (length image) (length (without-duplicates image)))
+                (incf strict-checked)
+                (unless (strict-theta-subsume-p c1 c2)
+                  (push (list "代入で作った組(像がすべて異なる)を厳密に θ-包摂しない" c1 c2) failures))))
+            ;; (2) c1 に変数がない組
+            (let* ((c1-literals (random-literals ground-pool 1 2))
+                   (c2-literals (random-literals (cons (vterm 'u) ground-pool) 2 6))
+                   (expected (and (all-in-p c1-literals c2-literals) t))
+                   (answers (%answers (clause c1-literals) (clause c2-literals))))
+              (if expected (incf ground-positive) (incf ground-negative))
+              (unless (equal answers (list expected expected))
+                (push (list (format nil "変数のない c1: 期待 ~A に対して (θ 厳密)=~A" expected answers)
+                            (clause c1-literals) (clause c2-literals))
+                      failures))))
+          (when failures
+            (format t "~&[theta-subsume-p.random-clauses] ~D failures, e.g.:~%" (length failures))
+            (loop :for (reason c1 c2) :in (subseq (reverse failures) 0 (min 5 (length failures)))
+                  :do (format t "~&    ~A: [~A] vs [~A]~%" reason c1 c2)))
+          ;; 空振りでないこと
+          (is (< 100 strict-checked))
+          (is (< 100 ground-positive))
+          (is (< 100 ground-negative))
+          (is (null failures)))))

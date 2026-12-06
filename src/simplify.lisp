@@ -18,8 +18,10 @@
     )
   (:import-from
     :clover.subsumption
-    :alphabet-equivalent-p
-    :subsumption-clause-p)
+    :theta-subsume-p
+    :strict-theta-subsume-p
+
+    :alphabet-equivalent-p)
   (:export
     :full-simplify
     :incremental-simplify))
@@ -53,7 +55,7 @@
                                    :test #'literal=)))
                     (ok 
                       (and generated
-                           (subsumption-clause-p
+                           (theta-subsume-p
                              (clause generated) (clause literals)))))
                (values 
                  ok
@@ -179,23 +181,20 @@
   ;; - 前向きが不成立のときだけ逆向きを確認し、j が i を包摂すれば i を削除する。
   ;; これにより前向き呼び出しは各ペア1回（旧 (/= j i) 版の約半分）に減り、逆向き呼び出しは
   ;; 前向きが外れたペアのみとなる。removed フラグで既に削除済みの節を含むペアはスキップする。
-  ;; 振る舞いは従来と同値: strict subsumption は順序非依存に削除し、相互包摂（変種・重複節）は
-  ;; 最前の1つを代表として残す。
   (let* ((vec (coerce clauses 'vector))
          (n (length vec))
-         ;; 各節をループ前に1度だけ standardize-apart(gensym リネーム)しておく。
-         ;; これで全節が互いに変数素となり、ペア毎に subsumption-clause-p 内部で行っていた
-         ;; clause1/clause2 の二重リネーム(O(n^2)回)をリネーム判定本体直呼びで省ける。
-         ;; 戻り値は元の節を返す必要があるため、判定用 renamed と出力用 vec を分離する。
-         (renamed (map 'vector #'clover.rename:rename vec))
          (removed (make-array n :initial-element nil)))
     (loop :for i :below n :do
       (loop :for j :from (1+ i) :below n :do
         (unless (or (aref removed i) (aref removed j))
           (cond
-            ((clover.subsumption::%subsumption-clause-p-renamed-in-advance (aref renamed i) (aref renamed j))
+            ((and
+               (<= (clause-length (aref vec i)) (clause-length (aref vec j)))
+               (theta-subsume-p (aref vec i) (aref vec j)))
              (setf (aref removed j) t))
-            ((clover.subsumption::%subsumption-clause-p-renamed-in-advance (aref renamed j) (aref renamed i))
+            ((and
+               (<= (clause-length (aref vec j)) (clause-length (aref vec i)))
+               (theta-subsume-p (aref vec j) (aref vec i)))
              (setf (aref removed i) t))))))
     (loop :for i :below n
           :unless (aref removed i)
@@ -210,17 +209,17 @@
          (cidx (position :center vec :key #'clause.clause-type)))
     (if (null cidx)
         clauses
-        (let ((rc      (clover.rename:rename (aref vec cidx)))  ; ★ center だけ 1回 rename(fresh gensym)
+        (let ((rc      (aref vec cidx))
               (removed (make-array n :initial-element nil)))
           (loop :for j :below n :do
             (when (and (/= j cidx) (not (aref removed cidx)) (not (aref removed j)))
-              (let ((bj (aref vec j)))                          ; base[j] は未 rename のまま渡す
+              (let ((bj (aref vec j)))
                 (cond
-                  ;; center が base[j] を包摂?  (rc の変数は gensym なので bj と必ず変数素)
-                  ((clover.subsumption::%subsumption-clause-p-renamed-in-advance rc bj)
+                  ((and
+                     (<= (clause-length rc) (clause-length bj))
+                     (theta-subsume-p rc bj))
                    (setf (aref removed j) t))
-                  ;; base[j] が center を包摂?
-                  ((clover.subsumption::%subsumption-clause-p-renamed-in-advance bj rc)
+                  ((strict-theta-subsume-p bj rc)
                    (setf (aref removed cidx) t))))))
           (loop :for i :below n :unless (aref removed i) :collect (aref vec i))))))
 

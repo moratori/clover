@@ -341,6 +341,90 @@
 
 
 ;;; ======================================================================
+;;; リテラル数の条件: 長い節は、短い節を消さない
+;;;
+;;;   包摂で節を消すのは、包摂する側のリテラル数が、される側以下のときだけ。
+;;;   θ-包摂そのもの(theta-subsume-p)にはリテラル数の条件がなく、長い節が、複数の
+;;;   リテラルを相手の1つのリテラルに重ねて(多対1で)、短い節を包摂することがある。
+;;;   そのときに短い節を消すと、短くて使いやすい節や、堂々巡りを止めるための
+;;;   過去のゴールが失われる。条件は、次の3か所で theta-subsume-p の前に置かれている。
+;;;     - %remove-subsumption の前向き・後ろ向き (full-simplify)
+;;;     - %remove-subsumption-incremental の「今のゴールがほかの節を包摂」の分岐
+;;;
+;;;   下の2例は、乱数問題(tests/resources/horn_random/problems.txt)を流したときに
+;;;   実際に現れた組を、述語名だけ変えたもの。
+;;; ======================================================================
+
+(test clover.tests.simplify.%remove-subsumption.longer-clause-does-not-remove-shorter
+      ;; 長い規則  !pb(x) | !pb(y) | pd(x,y)
+      ;; 短い規則  !pb(z) | pd(z,z)
+      ;; 長い規則は、x と y をどちらも z に写すと、!pb(x) と !pb(y) が !pb(z) に重なって
+      ;; 短い規則を θ-包摂する。逆向きは成立しない(pd(z,z) は pd(x,y) に写せない)。
+      (let* ((x (vterm 'x)) (y (vterm 'y)) (z (vterm 'z))
+             (a (constant 'A)) (b (constant 'B))
+             (long-rule  (clause (list (%neg 'pb x) (%neg 'pb y) (literal nil 'pd (list x y)))))
+             (short-rule (clause (list (%neg 'pb z) (literal nil 'pd (list z z))))))
+        ;; この例の前提: 長い側だけが θ-包摂する
+        (is (theta-subsume-p long-rule short-rule))
+        (is (not (theta-subsume-p short-rule long-rule)))
+        ;; どちらの並び順でも、2つとも残る(並び順で、前向き・後ろ向きの両方の分岐を通す)
+        (is (= 2 (length (clover.simplify::%remove-subsumption (list long-rule short-rule)))))
+        (is (= 2 (length (clover.simplify::%remove-subsumption (list short-rule long-rule)))))
+        ;; 公開関数 full-simplify を通しても、2つとも残る。
+        ;; pb(A) と !pd(A,A) は、述語 pb, pd を両方の符号にして、
+        ;; %remove-independent-clause が規則を消さないようにするための節。
+        (let ((clauses (clause-set.clauses
+                         (full-simplify
+                           (clause-set (list (clause (list (literal nil 'pb (list a))))
+                                             (clause (list (%neg 'pd a a)))
+                                             long-rule
+                                             short-rule))))))
+          (is (= 4 (length clauses)))
+          (is (= 1 (count-if (lambda (cl) (alphabet-equivalent-p cl long-rule)) clauses)))
+          (is (= 1 (count-if (lambda (cl) (alphabet-equivalent-p cl short-rule)) clauses))))
+        ;; 対照: 短い節が長い節を包摂するときは、これまでどおり長い節を消す。
+        ;;   !pb(x) | pd(x,y)  が  !pb(A) | !pb(B) | pd(A,B)  を包摂する
+        (let ((general (clause (list (%neg 'pb x) (literal nil 'pd (list x y)))))
+              (special (clause (list (%neg 'pb a) (%neg 'pb b) (literal nil 'pd (list a b))))))
+          (dolist (clauses (list (list general special) (list special general)))
+            (let ((result (clover.simplify::%remove-subsumption clauses)))
+              (is (= 1 (length result)))
+              (is (alphabet-equivalent-p (first result) general)))))))
+
+(test clover.tests.simplify.incremental-simplify.longer-center-does-not-remove-shorter-past-goal
+      ;; 今のゴール    !d(x,B) | !d(y,x)
+      ;; 過去のゴール  !d(B,B)
+      ;; 今のゴールは、x と y をどちらも B に写すと、2つのリテラルが !d(B,B) に重なって
+      ;; 過去のゴールを θ-包摂する。今のゴールのほうが長いので、過去のゴールは消さない。
+      ;; (過去のゴールは今のゴールを包摂しないので、今のゴールも残る。)
+      (let ((x (vterm 'x)) (y (vterm 'y)) (z (vterm 'z)) (b (constant 'B)))
+        (flet ((simplified (past-goal-literals center-literals)
+                 (clause-set.clauses
+                   (incremental-simplify
+                     (clause-set
+                       (append (%binary-premises)
+                               (list (clause past-goal-literals nil nil nil :resolvent)
+                                     (clause center-literals nil nil nil :center)))
+                       :snl))))
+               (count-of (clause-type clauses)
+                 (count clause-type clauses :key #'clause.clause-type)))
+          (let ((center-literals (list (%neg 'd x b) (%neg 'd y x)))
+                (past-goal-literals (list (%neg 'd b b))))
+            ;; この例の前提: 今のゴールだけが θ-包摂する
+            (is (theta-subsume-p (clause center-literals) (clause past-goal-literals)))
+            (is (not (theta-subsume-p (clause past-goal-literals) (clause center-literals))))
+            (let ((clauses (simplified past-goal-literals center-literals)))
+              (is (= 1 (count-of :resolvent clauses)))
+              (is (= 1 (count-of :center clauses)))))
+          ;; 対照: 今のゴールが過去のゴールより長くなければ、これまでどおり過去のゴールを消す。
+          ;;   今のゴール !d(x,y) が、過去のゴール !d(B,B) | !c(z) を包摂する
+          (let ((clauses (simplified (list (%neg 'd b b) (%neg 'c z))
+                                     (list (%neg 'd x y)))))
+            (is (= 0 (count-of :resolvent clauses)))
+            (is (= 1 (count-of :center clauses)))))))
+
+
+;;; ======================================================================
 ;;; condensation: 節1つの凝縮(内部関数を直接呼ぶ単体テスト)
 ;;;
 ;;;   凝縮は、節を同値でより短い節に置き換える。2つのリテラルを単一化して
