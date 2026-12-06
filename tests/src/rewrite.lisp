@@ -2,7 +2,8 @@
   (:use :cl
         :clover.types
         :clover.logical-predicates
-        :clover.unify
+        :clover.unification.unify
+        :clover.subsumption
         :clover.rewrite
         :clover.rename
         :1am)
@@ -15,6 +16,28 @@
   (and 
     (null (set-difference list1 list2 :test #'term=))
     (null (set-difference list2 list1 :test #'term=))))
+
+
+(test clover.tests.rewrite.rewrite.shared-variable-names
+      ;; 規則と対象の項に同じ名前の変数があっても、正しく書き換わること。
+      ;; 規則の変数と項の変数は別物として扱う(事前の改名をしない実装のため)。
+      ;; 照合の結果を、束縛を連鎖させる方法で右辺に当てると、ここで誤る。
+      (let ((x (vterm 'x)) (y (vterm 'y)) (z (vterm 'z)) (u (vterm 'u))
+            (a (constant 'A)) (zero (constant 'ZERO)))
+        (flet ((f (l r) (fterm 'f (list l r)))
+               (plus (l r) (fterm 'plus (list l r))))
+          ;; 対照: 変数名が重ならない場合。f(A,u) を f(x,y) → y で書き換えると u。
+          (is (term= u (rewrite (f a u) (rewrite-rule (f x y) y))))
+          ;; f(A,x) を f(x,y) → y で書き換えると x(項の側の x)。A ではない。
+          (is (term= x (rewrite (f a x) (rewrite-rule (f x y) y))))
+          ;; f(y,x) を f(x,y) → f(y,x) で書き換えると f(x,y)。
+          (is (term= (f x y) (rewrite (f y x) (rewrite-rule (f x y) (f y x)))))
+          ;; plus(plus(ZERO,x),y) を結合則 plus(plus(x,y),z) → plus(x,plus(y,z)) で
+          ;; 書き換えると plus(ZERO,plus(x,y))。
+          (is (term= (plus zero (plus x y))
+                     (rewrite (plus (plus zero x) y)
+                              (rewrite-rule (plus (plus x y) z)
+                                            (plus x (plus y z)))))))))
 
 
 (test clover.tests.rewrite.rewrite-final.test1

@@ -4,11 +4,14 @@
         :clover.conditions
         :clover.types
         :clover.logical-predicates
-        :clover.unify
+        :clover.unification.unify
         :clover.rename
         :clover.rewrite
         :clover.termorder
         )
+  (:import-from
+    :clover.subsumption
+    :alphabet-equivalent-p)
   (:import-from :clover.equality
                 :term/=
                 :equation=

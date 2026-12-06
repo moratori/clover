@@ -35,16 +35,23 @@
                     :components
                     ((:file "batch")
                      (:file "repl")))
+                   (:module "unification"
+                    :components
+                    ((:file "unify")
+                     (:file "substitute")))
+                   (:module "match"
+                    :components
+                    ((:file "matcher")
+                     (:file "instantiate")))
                    (:file "converter")
                    (:file "clover")
                    (:file "prove")
                    (:file "types")
-                   (:file "unify")
+                   (:file "subsumption")
                    (:file "logical-predicates")
                    (:file "termorder")
                    (:file "rename")
                    (:file "simplify")
-                   (:file "substitute")
                    (:file "selection")
                    (:file "resolution")
                    (:file "resolution-prolog-corpus")

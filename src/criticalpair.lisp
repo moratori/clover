@@ -2,10 +2,15 @@
   (:use :cl
         :clover.types 
         :clover.logical-predicates
-        :clover.unify
-        :clover.substitute
+        :clover.unification.substitute
         :clover.rename
         )
+  (:import-from
+    :clover.unification.unify
+    :find-most-general-unifier-set)
+  (:import-from
+    :clover.subsumption
+    :alphabet-equivalent-p)
   (:import-from :clover.equality
                 :term=
                 :unifier-set=

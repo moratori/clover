@@ -3,25 +3,30 @@
         :clover.parameters
         :clover.types 
         :clover.logical-predicates
-        :clover.unify
         :clover.simplify
         :clover.rename
-        :clover.substitute
+        :clover.unification.substitute
         )
-  (:import-from :clover.lib.util
-                :pairwise-collect-if)
-  (:import-from :clover.equality
-                :literal=
-                :clause=)
-  (:import-from :clover.selection
-                :select-literal
-                )
+  (:import-from
+    :clover.unification.unify
+    :find-most-general-unifier-set)
+  (:import-from
+    :clover.subsumption
+    :alphabet-equivalent-p)
+  (:import-from 
+    :clover.lib.util
+    :pairwise-collect-if)
+  (:import-from 
+    :clover.equality
+    :literal=
+    :clause=)
+  (:import-from 
+    :clover.selection
+    :select-literal)
   (:export
     :resolution
     :resolution-wrapper
-    :prepare-resolution
-    )
-  )
+    :prepare-resolution))
 (in-package :clover.resolution)
 
 

@@ -3,7 +3,7 @@
         :clover.parameters
         :clover.types 
         :clover.logical-predicates
-        :clover.substitute
+        :clover.unification.substitute
         )
   (:import-from :clover.equality
                 :term=)

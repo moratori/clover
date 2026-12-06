@@ -32,11 +32,18 @@
  (:file "equality")
  (:file "canonicalization")
  (:file "logical-predicates")
- (:file "substitute")
+ (:module "match"
+  :components
+  ((:file "matcher")
+   (:file "instantiate")))
+ (:module "unification"
+  :components
+  ((:file "substitute")
+   (:file "unify")))
  (:file "converter")
  (:file "parser")
  (:file "rename")
- (:file "unify")
+ (:file "subsumption")
  (:file "selection")
  (:file "termorder")
  (:file "simplify")

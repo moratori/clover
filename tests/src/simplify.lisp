@@ -2,7 +2,8 @@
   (:use :cl
         :clover.types
         :clover.logical-predicates
-        :clover.unify
+        :clover.unification.unify
+        :clover.subsumption
         :clover.simplify
         :1am)
   (:import-from :clover.equality
@@ -119,7 +120,7 @@
 ;;; incremental-simplify の中で (remove-duplicates ... :test #'alphabet-equivalent-p) として
 ;;; 行っているので、公開関数を通して確かめる。
 ;;; alphabet-equivalent-p を remove-duplicates の判定に使えること自体のテストは
-;;; tests/src/unify.lisp (alphabet-equivalent-p.as-remove-duplicates-test) にある。
+;;; tests/src/subsumption.lisp (alphabet-equivalent-p.as-remove-duplicates-test) にある。
 
 (defun %unit (negation predicate &rest args)
   (clause (list (literal negation predicate args))))

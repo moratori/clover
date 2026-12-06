@@ -4,7 +4,8 @@
         :clover.clover
         :clover.types
         :clover.logical-predicates
-        :clover.unify
+        :clover.unification.unify
+        :clover.subsumption
         :clover.rendertree
         :1am))
 (in-package :clover.tests.rendertree)

@@ -2,7 +2,8 @@
   (:use :cl
         :clover.types
         :clover.logical-predicates
-        :clover.unify
+        :clover.unification.unify
+        :clover.subsumption
         :clover.rewrite
         :clover.rename
         :clover.criticalpair

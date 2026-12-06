@@ -1,4 +1,4 @@
-(defpackage clover.substitute
+(defpackage clover.unification.substitute
   (:use :cl
         :clover.conditions
         :clover.types
@@ -10,7 +10,7 @@
     :apply-unifier-set
     )
   )
-(in-package :clover.substitute)
+(in-package :clover.unification.substitute)
 
 
 
@@ -31,9 +31,8 @@
            vterm)))))
 
 (defmethod apply-unifier ((constant constant) (unifier unifier))
-  (if (term= constant (unifier.src unifier))
-      (unifier.dst unifier)
-      constant))
+  constant
+  )
 
 (defmethod apply-unifier ((fterm fterm) (unifier unifier))
   (fterm
@@ -93,12 +92,7 @@
     :initial-value vterm))
 
 (defmethod apply-unifier-set ((constant constant) (unifier-set unifier-set))
-  ;; constant は fterm のサブタイプなので、明示メソッドが無いと下の fterm メソッドに
-  ;; 吸われ unifier を無視してしまう。葉として逐次適用する。
-  (reduce
-    #'apply-unifier
-    (unifier-set.unifiers unifier-set)
-    :initial-value constant))
+  constant)
 
 (defmethod apply-unifier-set ((fterm fterm) (unifier-set unifier-set))
   (fterm

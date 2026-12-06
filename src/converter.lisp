@@ -2,7 +2,7 @@
   (:use :cl
         :clover.conditions
         :clover.types
-        :clover.substitute
+        :clover.unification.substitute
         :clover.logical-predicates
         )
   (:import-from :clover.equality

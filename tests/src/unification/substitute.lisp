@@ -1,22 +1,22 @@
-(defpackage clover.tests.substitute
+(defpackage clover.tests.unification.substitute
   (:use :cl
         :clover.conditions
         :clover.types
         :clover.logical-predicates
-        :clover.substitute
+        :clover.unification.substitute
         :1am)
   (:import-from :clover.equality
                 :term=
                 :literal=
                 :clause=
                 :equation=))
-(in-package :clover.tests.substitute)
+(in-package :clover.tests.unification.substitute)
 
 ;; 横展開調査で判明したカバレッジ欠落の補填。
-;; これまで tests/src/substitute.lisp はパッケージ定義のみで test が1件も無かった
+;; これまで tests/src/unification/substitute.lisp はパッケージ定義のみで test が1件も無かった
 ;; （.asd には登録済み）。apply-unifier / apply-unifier-set の正常系を固定する。
 
-(test clover.tests.substitute.apply-unifier.term
+(test clover.tests.unification.substitute.apply-unifier.term
       ;; 変数への適用
       (is (term= (apply-unifier (vterm 'x) (unifier (vterm 'x) (constant 'A)))
                  (constant 'A)))
@@ -38,7 +38,7 @@
                  (fterm 'f (list (fterm 'h (list (vterm 'y)))
                                  (fterm 'g (list (fterm 'h (list (vterm 'y))))))))))
 
-(test clover.tests.substitute.apply-unifier.literal-clause
+(test clover.tests.unification.substitute.apply-unifier.literal-clause
       ;; リテラルへの適用（述語・符号を保持）
       (is (literal= (apply-unifier (literal t 'P (list (vterm 'x) (vterm 'y)))
                                    (unifier (vterm 'x) (constant 'A)))
@@ -55,7 +55,7 @@
                    (clause (list (literal nil 'P (list (constant 'A)))
                                  (literal t 'Q (list (constant 'A) (vterm 'y))))))))
 
-(test clover.tests.substitute.apply-unifier-set
+(test clover.tests.unification.substitute.apply-unifier-set
       ;; 複数の単一化子をまとめて適用
       (is (term= (apply-unifier-set
                    (fterm 'f (list (vterm 'x) (vterm 'y)))
@@ -72,7 +72,7 @@
                        (unifier-set (list (unifier (vterm 'x) (constant 'A)))))
                      (equation nil (constant 'A) (fterm 'g (list (constant 'A)))))))
 
-(test clover.tests.substitute.apply-unifier-set.sequential-chaining
+(test clover.tests.unification.substitute.apply-unifier-set.sequential-chaining
       ;; apply-unifier-set は unifier を「左から逐次」適用する（実装は reduce #'apply-unifier）。
       ;; このため {x:=y, y:=A} を x に適用すると x→y→A と連鎖し、結果は A になる。
       ;; ＝適用順に依存し、同時代入とは異なる挙動。健全性に関わるので固定する。

@@ -2,7 +2,7 @@
   (:use :cl
         :clover.types 
         :clover.logical-predicates
-        :clover.unify
+        :clover.unification.unify
         )
   (:export
     :count-resolvable-clauses

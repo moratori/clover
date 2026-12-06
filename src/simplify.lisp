@@ -3,19 +3,26 @@
         :clover.conditions
         :clover.types 
         :clover.logical-predicates
-        :clover.unify
-        :clover.substitute
         )
   (:import-from :clover.equality
                 :literal=)
   (:import-from :clover.lib.util
                 :pairwise-find-if
                 )
+  (:import-from
+    :clover.unification.substitute
+    :apply-unifier-set)
+  (:import-from
+    :clover.unification.unify
+    :find-most-general-unifier-set
+    )
+  (:import-from
+    :clover.subsumption
+    :alphabet-equivalent-p
+    :subsumption-clause-p)
   (:export
     :full-simplify
-    :incremental-simplify
-    )
-  )
+    :incremental-simplify))
 (in-package :clover.simplify)
 
 
@@ -186,9 +193,9 @@
       (loop :for j :from (1+ i) :below n :do
         (unless (or (aref removed i) (aref removed j))
           (cond
-            ((clover.unify::%subsumption-clause-p-renamed-in-advance (aref renamed i) (aref renamed j))
+            ((clover.subsumption::%subsumption-clause-p-renamed-in-advance (aref renamed i) (aref renamed j))
              (setf (aref removed j) t))
-            ((clover.unify::%subsumption-clause-p-renamed-in-advance (aref renamed j) (aref renamed i))
+            ((clover.subsumption::%subsumption-clause-p-renamed-in-advance (aref renamed j) (aref renamed i))
              (setf (aref removed i) t))))))
     (loop :for i :below n
           :unless (aref removed i)
@@ -210,10 +217,10 @@
               (let ((bj (aref vec j)))                          ; base[j] は未 rename のまま渡す
                 (cond
                   ;; center が base[j] を包摂?  (rc の変数は gensym なので bj と必ず変数素)
-                  ((clover.unify::%subsumption-clause-p-renamed-in-advance rc bj)
+                  ((clover.subsumption::%subsumption-clause-p-renamed-in-advance rc bj)
                    (setf (aref removed j) t))
                   ;; base[j] が center を包摂?
-                  ((clover.unify::%subsumption-clause-p-renamed-in-advance bj rc)
+                  ((clover.subsumption::%subsumption-clause-p-renamed-in-advance bj rc)
                    (setf (aref removed cidx) t))))))
           (loop :for i :below n :unless (aref removed i) :collect (aref vec i))))))
 

@@ -34,7 +34,7 @@
                 :*term-order-algorithm*)
   (:import-from :clover.equality
                 :term=)
-  (:import-from :clover.unify
+  (:import-from :clover.subsumption
                 :alphabet-equivalent-p)
   (:import-from :clover.canonicalization
                 :canonical-rewrite-rule-key)
