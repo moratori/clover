@@ -19,12 +19,46 @@
   (:import-from 
     :clover.unification.substitute 
     :apply-unifier-set)
+  (:import-from
+    :clover.match.matcher
+    :match
+    )
   (:export
     :subsumption-clause-p
     :alphabet-equivalent-p 
+
+    :theta-subsume-p
+    :strict-theta-subsume-p
     )
   )
 (in-package :clover.subsumption)
+
+
+(defun %theta-subsume-p (c1 c2 strict-flag)
+  (let* ((c1-literals (clause.literals c1))
+         (c2-literals (clause.literals c2)))
+    (labels
+        ((inner (c1-literals c2-literals used-indexes current-match-result)
+           (if (null c1-literals)
+               t
+               (destructuring-bind (head . rests) c1-literals
+                 (some 
+                   (lambda (idx c2l)
+                     (let ((match-result (match head c2l current-match-result)))
+                       (and
+                         (or (not strict-flag) (not (find idx used-indexes)))
+                         match-result
+                         (inner rests c2-literals (cons idx used-indexes) match-result))))
+                   (loop :for i :from 0 :below (length c2-literals) :collect i)
+                   c2-literals)))))
+      (inner c1-literals c2-literals nil (binding-set nil)))))
+
+(defmethod theta-subsume-p ((c1 clause) (c2 clause))
+  (%theta-subsume-p c1 c2 nil))
+
+(defmethod strict-theta-subsume-p ((c1 clause) (c2 clause))
+  (%theta-subsume-p c1 c2 t))
+
 
 
 (defun %unifier-consistent-with-p (unifier others)
