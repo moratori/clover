@@ -4,6 +4,7 @@
   (:export
     :term=
     :term/=
+    :superficial=
     :unifier=
     :unifier-set=
     :literal=
@@ -83,6 +84,17 @@ sb-sprof flat: DLISP3.LISP のディスパッチ lambda 27.6% ＋ CLOSURE-TRAMP 
 
 (defmethod term/= ((obj1 t) (obj2 t))
   (not (term= obj1 obj2)))
+
+(defmethod superficial= ((t1 fterm) (t2 fterm))
+  (and
+    (eq (fterm.fsymbol t1) (fterm.fsymbol t2))
+    (= (length (fterm.args t1)) (length (fterm.args t2)))))
+
+(defmethod superficial= ((l1 literal) (l2 literal))
+  (and
+    (eq (literal.negation l1) (literal.negation l2))
+    (eq (literal.predicate l1) (literal.predicate l2))
+    (= (length (literal.args l1)) (length (literal.args l2)))))
 
 (defmethod equation= ((equation1 equation) (equation2 equation))
   (let ((left1 (equation.left equation1))
