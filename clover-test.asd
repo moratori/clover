@@ -57,6 +57,7 @@
                    (:file "resolution-prolog-corpus")
                    (:file "resolution-literal-selection")
                    (:file "resolution-false-unknown")
+                   (:file "resolution-mode-decision")
                    (:file "rewrite")
                    (:file "criticalpair")
                    (:file "completion")

@@ -252,17 +252,33 @@
                (clause-set.clauses clause-set)))
       (error "multiple consequence clause found")) 
 
-    (full-simplify
-      (rename
-        (clause-set
-          (cons centerlized-clause base-clauses)
-          (cond
-            ((and (every 
-                    (lambda (c)
-                      (or (fact-clause-p c) 
-                          (rule-clause-p c)))
-                    base-clauses)
-                  (goal-clause-p conseq))
-             :snl)
-            (t :default)))))))
+    ;; 先に簡約してから、モードの判定を行うようにしている。
+    (let* ((simplified-clause-set
+             (full-simplify
+               (rename
+                 (clause-set
+                   (cons centerlized-clause base-clauses)
+                   :default))))
+           (base-clauses
+             (remove-if 
+               (lambda (x) (eq :center (clause.clause-type x)))
+               (clause-set.clauses simplified-clause-set)))
+           (centerlized-clause
+             (or (find-if 
+                   (lambda (x) (eq :center (clause.clause-type x)))
+                   (clause-set.clauses simplified-clause-set))
+                 centerlized-clause))
+           (prepared
+             (clause-set
+               (cons centerlized-clause base-clauses)
+               (cond
+                 ((and (every 
+                         (lambda (c)
+                           (or (fact-clause-p c) 
+                               (rule-clause-p c)))
+                         base-clauses)
+                  (goal-clause-p centerlized-clause))
+                  :snl)
+                 (t :default)))))
+      prepared)))
 

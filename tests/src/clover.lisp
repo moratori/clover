@@ -376,7 +376,10 @@
 (clause-set (list  (clause (list (literal t 'P nil))
                            nil nil nil :conseq)
                                   (clause (list (literal nil 'P nil)))))
-;default
+;snl (タスク4より前は default)
+; 簡約の前は、P | P が正のリテラル2つで Horn 節ではない。
+; 簡約の後は、P | P が重複の削除で事実 P になり、P | !Q は(Q が負でしか現れないので)消える。
+; 残るのは !P(頂節) と P だけなので、簡約の後で決めると snl。
 (clause-set (list  (clause (list (literal nil 'P nil) (literal nil 'P nil)))
                    (clause (list (literal nil 'P nil) (literal t 'Q nil)))
                    (clause (list (literal t 'P nil))
@@ -413,7 +416,10 @@
                                                                                          (fterm 'CONS (list (constant 'B) (constant 'NIL)))))
                                                                       (vterm 'x))))
                                           nil nil nil :conseq)))
-;default
+;snl (タスク4より前は default)
+; 簡約の前は、!P | Q | R が正のリテラル2つで Horn 節ではない。
+; 簡約の後は、この節が(R が正でしか現れないので)消える。
+; 残るのは !Q(頂節) と P だけなので、簡約の後で決めると snl。
 (clause-set (list  (clause (list (literal nil 'P nil)))
                                   (clause (list (literal t 'P nil) (literal nil 'Q nil) (literal nil 'R nil)))
                                   (clause (list (literal t 'Q nil))
@@ -460,6 +466,7 @@
                                                                     (fterm 's (list (vterm 'k)))
                                                                     (vterm 'r)))))))
 ;default
+; 前提に負のリテラルだけの節 !member(x,NIL) があり、簡約の後にも残る。
 (clause-set (list  (clause (list (literal t 'member (list (vterm 'x) (constant 'NIL)))))
                    (clause (list (literal nil 'member (list (vterm 'x) (fterm 'cons (list (vterm 'x) (vterm 'y)))))))
                    (clause (list (literal t 'member (list (vterm 'x) 
@@ -500,8 +507,13 @@
                 (is foundp)))))
 
 (test clover.tests.clover.prepare-resolution
+      ;; モードは、簡約の後の節集合で決まる(documents/clover-plan.md タスク4)。
+      ;; 2番目と6番目のデータは、Horn 節でない節が簡約で消えるので :snl。
+      ;; タスク4より前の期待値は、どちらも :default だった。
+      ;; 簡約の後にも Horn 節でない節が残る場合の :default は、
+      ;; tests/src/resolution-mode-decision.lisp の control テストで固定している。
       (loop :for target :in *prepare-resolution-test-data*
-            :for expected :in (list :snl :default :snl :snl :snl :default :snl :default)
+            :for expected :in (list :snl :snl :snl :snl :snl :snl :snl :default)
             :for converted := (clover.clover::prepare-resolution target)
             :do
             (is (eq expected (clause-set.resolution-mode converted)))))
