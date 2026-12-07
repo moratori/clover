@@ -207,6 +207,7 @@
   (let ((base-clauses 
           (remove-if 
             (lambda (clause)
+              ;; todo: clause, parent1, parent2 ともに同じ clause-setに含まれている前提の元、clause=ではなく、同一性の比較を用いることが可能なはず
               (or (clause= clause parent1)
                   (clause= clause parent2)))
             (clause-set.clauses clause-set)))) 
