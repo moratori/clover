@@ -40,6 +40,7 @@
   :components
   ((:file "substitute")
    (:file "unify")))
+ (:file "forward-chaining")
  (:file "converter")
  (:file "parser")
  (:file "rename")

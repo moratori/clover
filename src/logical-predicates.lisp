@@ -25,12 +25,15 @@
     :tautology-p
     :include-law-of-exclude-middle-p
     :conseq-clause-p
-    :ground-term-p
+    :ground-p
     :all-argument-variable-p
     :negative-literal-p
     :positive-literal-p
     :identity-unifier-p
     :prohibited-unifier-set-p
+    :head-variables-bound-p
+    :can-forward-chaining-p
+    :not-use-function-p
 
     :occurrence-check
     :clause-length
@@ -82,14 +85,66 @@
     #'complement-literal-p
     (clause.literals clause))) 
 
-(defmethod ground-term-p ((term vterm))
+(defmethod ground-p ((term vterm))
   nil)
 
-(defmethod ground-term-p ((term constant))
+(defmethod ground-p ((term constant))
   t)
 
-(defmethod ground-term-p ((term fterm))
-  (every #'ground-term-p (fterm.args term)))
+(defmethod ground-p ((term fterm))
+  (every #'ground-p (fterm.args term)))
+
+(defmethod ground-p ((literal literal))
+  (every #'ground-p (literal.args literal)))
+
+(defmethod ground-p ((clause clause))
+  (every #'ground-p (clause.literals clause)))
+
+(defmethod head-variables-bound-p ((clause clause))
+  (and
+    (horn-p clause)
+    (let* ((head 
+             (find-if 
+               (lambda (x) (eq (literal.negation x) nil))
+               (clause.literals clause)))
+           (head-variable
+             (when head
+               (collect-variables head)))
+           (rests
+             (remove-if-not
+               (lambda (x) (eq (literal.negation x) t))
+               (clause.literals clause)))
+           (rests-variables
+             (mapcan
+               #'collect-variables
+               rests)))
+      (every
+        (lambda (x) (find x rests-variables :test #'term=))
+        head-variable))))
+
+(defmethod not-use-function-p ((vterm vterm))
+  t)
+
+(defmethod not-use-function-p ((constant constant))
+  t)
+
+(defmethod not-use-function-p ((fterm fterm))
+  nil)
+
+(defmethod not-use-function-p ((literal literal))
+  (every #'not-use-function-p (literal.args literal)))
+
+(defmethod not-use-function-p ((clause clause))
+  (every #'not-use-function-p (clause.literals clause)))
+
+(defmethod can-forward-chaining-p ((clause-set clause-set))
+  (every
+    (lambda (c)
+      (and 
+        (horn-p c)
+        (not-use-function-p c) 
+        (head-variables-bound-p c)))
+    (clause-set.clauses clause-set)))
 
 (defmethod all-argument-variable-p ((literal literal))
   (every (lambda (x) (typep x 'vterm)) (literal.args literal)))

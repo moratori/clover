@@ -4,7 +4,7 @@
 ;;;; 「同時に1回だけ」置き換える。置き換えた結果には、もう対応表を当てない。
 ;;;; たとえば {x→y, y→A} を x に当てると y になる(A にはならない)。
 ;;;; 単一化用の apply-unifier-set は束縛を連鎖させるので、ここが違う。
-;;;; 現在は項(変数・定数・関数項)だけを対象とする。
+;;;; 対象は、項(変数・定数・関数項)とリテラル。
 ;;;;
 ;;;; (apply-binding object binding) は、対応を1つだけ当てる。
 ;;;;
@@ -120,6 +120,93 @@
                      (apply-binding-set (plus x (plus y z))
                                         (match (plus (plus x y) z)
                                                (plus (plus zero x) y))))))))
+
+
+;;; ======================================================================
+;;; apply-binding-set: 照合の結果をリテラルに当てる
+;;; ======================================================================
+
+(test clover.tests.match.instantiate.apply-binding-set.literal
+      (let* ((x (vterm 'x)) (y (vterm 'y)) (z (vterm 'z))
+             (a (constant 'A)) (b (constant 'B))
+             (bindings (binding-set (list (binding x a) (binding y b)))))
+        ;; P(x,y) → P(A,B)
+        (is (literal= (literal nil 'P (list a b))
+                      (apply-binding-set (literal nil 'P (list x y)) bindings)))
+        ;; 符号と述語は変わらない: !Q(y,x) → !Q(B,A)
+        (is (literal= (literal t 'Q (list b a))
+                      (apply-binding-set (literal t 'Q (list y x)) bindings)))
+        ;; 対応表にない変数と、定数は、そのまま: P(x,z,B) → P(A,z,B)
+        (is (literal= (literal nil 'P (list a z b))
+                      (apply-binding-set (literal nil 'P (list x z b)) bindings)))
+        ;; 同じ変数の複数の出現: P(x,x) → P(A,A)
+        (is (literal= (literal nil 'P (list a a))
+                      (apply-binding-set (literal nil 'P (list x x)) bindings)))
+        ;; 引数の関数項の中の変数も置き換わる: P(f(x,g(y))) → P(f(A,g(B)))
+        (is (literal= (literal nil 'P (list (%f a (%g b))))
+                      (apply-binding-set (literal nil 'P (list (%f x (%g y)))) bindings)))
+        ;; 変数を含まないリテラルは、そのまま。
+        (is (literal= (literal nil 'P (list a b))
+                      (apply-binding-set (literal nil 'P (list a b)) bindings)))
+        ;; 引数のない述語は、そのまま。
+        (is (literal= (literal t 'P nil)
+                      (apply-binding-set (literal t 'P nil) bindings)))
+        ;; 空の対応表では、何も変わらない。
+        (is (literal= (literal nil 'P (list x y))
+                      (apply-binding-set (literal nil 'P (list x y)) (binding-set nil))))))
+
+(test clover.tests.match.instantiate.apply-binding-set.literal.returns-literal
+      ;; 結果はリテラルで、元のリテラルは変わらない。
+      (let* ((x (vterm 'x)) (a (constant 'A))
+             (original (literal t 'P (list x)))
+             (result (apply-binding-set original (binding-set (list (binding x a))))))
+        (is (typep result 'literal))
+        (is (literal= (literal t 'P (list a)) result))
+        (is (literal= (literal t 'P (list x)) original))))
+
+(test clover.tests.match.instantiate.apply-binding-set.literal.no-chaining
+      ;; 項の場合と同じく、置き換えは同時に1回だけ。
+      (let ((x (vterm 'x)) (y (vterm 'y)) (a (constant 'A)))
+        ;; {x→y, y→A}: P(x,y) → P(y,A)。対応表の並び順によらない。
+        (dolist (bindings (list (binding-set (list (binding x y) (binding y a)))
+                                (binding-set (list (binding y a) (binding x y)))))
+          (is (literal= (literal nil 'P (list y a))
+                        (apply-binding-set (literal nil 'P (list x y)) bindings))))
+        ;; {x→y, y→x}: P(x,y) → P(y,x)
+        (is (literal= (literal nil 'P (list y x))
+                      (apply-binding-set (literal nil 'P (list x y))
+                                         (binding-set (list (binding x y) (binding y x))))))))
+
+(test clover.tests.match.instantiate.apply-binding-set.literal.instantiates-pattern-to-target
+      ;; match と対になる性質: リテラルどうしの照合に成功したとき、その結果を
+      ;; pattern に当てると、target と同じリテラルになる。
+      (let ((x (vterm 'x)) (y (vterm 'y)) (z (vterm 'z))
+            (a (constant 'A)) (b (constant 'B)))
+        (flet ((round-trip-p (pattern target)
+                 (let ((bindings (match pattern target)))
+                   (and bindings
+                        (literal= target (apply-binding-set pattern bindings))))))
+          (is (round-trip-p (literal nil 'P (list x y)) (literal nil 'P (list a b))))
+          (is (round-trip-p (literal nil 'P (list x x)) (literal nil 'P (list a a))))
+          (is (round-trip-p (literal nil 'P (list x b)) (literal nil 'P (list a b))))
+          (is (round-trip-p (literal t 'P (list x (%f y z))) (literal t 'P (list a (%f b a)))))
+          (is (round-trip-p (literal nil 'P (list a b)) (literal nil 'P (list a b))))
+          (is (round-trip-p (literal nil 'P nil) (literal nil 'P nil)))
+          ;; target が変数を含む場合
+          (is (round-trip-p (literal nil 'P (list x y)) (literal nil 'P (list y x)))))))
+
+(test clover.tests.match.instantiate.apply-binding-set.literal.rule-head
+      ;; 前向き連鎖での使い方: 規則の本体を事実に照合し、結果を頭部に当てる。
+      ;; 規則 !reach(x,y) | !edge(y,z) | reach(x,z) に、reach(A,B) と edge(B,C) を当てる。
+      (let* ((x (vterm 'x)) (y (vterm 'y)) (z (vterm 'z))
+             (a (constant 'A)) (b (constant 'B)) (c (constant 'C))
+             (first-match (match (literal nil 'reach (list x y))
+                                 (literal nil 'reach (list a b))))
+             (second-match (match (literal nil 'edge (list y z))
+                                  (literal nil 'edge (list b c))
+                                  first-match)))
+        (is (literal= (literal nil 'reach (list a c))
+                      (apply-binding-set (literal nil 'reach (list x z)) second-match)))))
 
 
 ;;; ======================================================================

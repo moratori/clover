@@ -58,6 +58,7 @@
                    (:file "resolution-literal-selection")
                    (:file "resolution-false-unknown")
                    (:file "resolution-mode-decision")
+                   (:file "forward-chaining")
                    (:file "rewrite")
                    (:file "criticalpair")
                    (:file "completion")

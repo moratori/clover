@@ -92,3 +92,11 @@
       (fterm.args fterm))))
 
 
+(defmethod apply-binding-set ((literal literal) (binding-set binding-set))
+  (literal
+    (literal.negation literal)
+    (literal.predicate literal)
+    (mapcar 
+      (lambda (arg)
+        (apply-binding-set arg binding-set))
+      (literal.args literal))))
