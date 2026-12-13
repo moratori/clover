@@ -29,6 +29,12 @@
 ;;;;   tests/resources/horn_random/problems.txt の 5,000 問題・13,876 問を使う。
 ;;;;   読み込みには tests/src/resolution-false-unknown.lisp の関数を使うので、
 ;;;;   clover-test.asd では、このファイルをそのファイルより後に並べること。
+;;;;
+;;;; prove を通した結合テスト(このファイルの最後の節):
+;;;;   prove は、前提が上の「前提」を満たし、target のリテラルがどれも「変数も
+;;;;   関数項も含まない正のリテラル」のとき、前向き連鎖を選ぶ。その振り分けを
+;;;;   通して、正しい答えが返ることを確かめる。振り分けの条件そのもののテストは
+;;;;   tests/src/prove.lisp にある。
 
 (defpackage clover.tests.forward-chaining
   (:use :cl
@@ -40,7 +46,9 @@
                 :clause=
                 :clause-set=)
   (:import-from :clover.clover
-                :prove))
+                :prove)
+  (:import-from :clover.tests.util
+                :resolution-status))
 (in-package :clover.tests.forward-chaining)
 
 
@@ -849,19 +857,18 @@
         (is (= 14 (length (%fact-keys result))))))
 
 (test clover.tests.forward-chaining.vendor.agrees-with-backward-search
-      ;; 後ろ向きの探索(prove)が証明できる問いと、前向き連鎖が導く事実が一致する
+      ;; 後ろ向きの探索(導出)が証明できる問いと、前向き連鎖が導く事実が一致する
       ;; (タスク8の完了条件。問いは、計画書の付録の表の5つ)。
+      ;; 導出は、prove の振り分けを通さずに直接呼ぶ(prove を通すと、これらの問いは
+      ;; 前向き連鎖に振り分けられ、同じものどうしの比較になってしまう)。
       (dolist (query '((:flawed HYPERVISOR) (:flawed BACKUP)
                        (:fixed HYPERVISOR) (:fixed BACKUP) (:fixed FILESRV)))
         (destructuring-bind (design host) query
           (let* ((premises (%vendor-premises design))
-                 (status (prove-result.prove-status
-                           (prove (prove-input (%fact 'on host) (clause-set premises)
-                                               nil 10 nil))))
+                 (status (resolution-status (%fact 'on host) premises 10))
                  (derived (%derived-p (%saturate premises) 'on host)))
-            ;; prove が時間切れなら、突き合わせにならない
+            ;; 導出が時間切れなら、突き合わせにならない
             (is (not (eq :timeout status)))
-            ;; 導けない問いに prove がどう答えるか(:unknown など)は、ここでは決めない
             (is (eq (eq :proved status) derived))))))
 
 (test clover.tests.forward-chaining.vendor.with-800-unrelated-facts
@@ -1012,4 +1019,140 @@
         (is (= 5000 problems))
         (is (= 3876 provable))
         (is (= 10000 unprovable))
+        (is (null wrong))))
+
+
+
+;;; ======================================================================
+;;; prove を通した結合テスト
+;;;
+;;; ここまでのテストは、forward-chaining を直接呼んでいる。この節では、利用者と
+;;; 同じ入口の prove を通す。確かめることは次の3つ。
+;;;   - 前向き連鎖が選ばれること(engine が :forward-chaining)
+;;;   - 導ける問いは :proved、導けない問いは :proved にならないこと
+;;;   - 後ろ向きの探索が止まらない問いでも、時間切れにならずに答えが返ること
+;;; 導けない問いに返る status(今は :unknown)は、tests/src/prove.lisp で固定している。
+;;; ここでは「:proved かどうか」と「:timeout でないこと」だけを見る。
+;;; ======================================================================
+
+(defparameter *prove-budget-seconds* 1
+  "prove を通す問い1つあたりの制限時間(計画書の「1秒以内に」)。")
+
+(defun %prove (target premises &optional (timeout *prove-budget-seconds*))
+  "prove を呼び、(status engine) を返す。target は節、premises は節のリスト。"
+  (let ((result (prove (prove-input target (clause-set premises) nil timeout nil))))
+    (list (prove-result.prove-status result)
+          (prove-result.prove-engine result))))
+
+(defun %proved-by-forward-chaining-p (target premises)
+  (equal '(:proved :forward-chaining) (%prove target premises)))
+
+(defun %not-derivable-by-forward-chaining-p (target premises)
+  "前向き連鎖が選ばれ、時間切れにならず、:proved でない答えが返る。"
+  (destructuring-bind (status engine) (%prove target premises)
+    (and (eq :forward-chaining engine)
+         (not (member status '(:proved :timeout))))))
+
+(test clover.tests.forward-chaining.prove.transitivity
+      ;; 推移律A、B、C のどれでも、reach(HA,HC) は証明でき、reach(HA,HD) は1秒以内に
+      ;; 「証明できない」という答えが返る(タスク8の「通すべきテスト」)。
+      ;; 後ろ向きの探索では、C の reach(HA,HD) が20秒たっても止まらなかった。
+      (dolist (variant '(:a :b :c))
+        (let ((premises (%transitivity-premises variant)))
+          (is (%proved-by-forward-chaining-p (%fact 'reach 'HA 'HC) premises))
+          (is (%not-derivable-by-forward-chaining-p (%fact 'reach 'HA 'HD) premises)))))
+
+(test clover.tests.forward-chaining.prove.symmetry
+      ;; 対称律: net(HB,HA) は証明でき、net(HA,HC) は証明できない。
+      (let* ((x (vterm 'x)) (y (vterm 'y))
+             (premises (list (clause (list (%neg 'net x y) (%pos 'net y x)))
+                             (%fact 'net 'HA 'HB))))
+        (is (%proved-by-forward-chaining-p (%fact 'net 'HB 'HA) premises))
+        (is (%not-derivable-by-forward-chaining-p (%fact 'net 'HA 'HC) premises))))
+
+(test clover.tests.forward-chaining.prove.vendor.five-queries
+      ;; 委託先アカウントの5つの問い(計画書の付録の表)。
+      (loop :for (design host provable) :in '((:flawed HYPERVISOR t)
+                                               (:flawed BACKUP     t)
+                                               (:fixed  HYPERVISOR nil)
+                                               (:fixed  BACKUP     nil)
+                                               (:fixed  FILESRV    t))
+            :for premises := (%vendor-premises design)
+            :do (if provable
+                    (is (%proved-by-forward-chaining-p (%fact 'on host) premises))
+                    (is (%not-derivable-by-forward-chaining-p (%fact 'on host) premises)))))
+
+(test clover.tests.forward-chaining.prove.vendor.conjunctive-target
+      ;; target の節は連言。すべてのリテラルが導かれるときだけ、証明できる。
+      (let ((flawed (%vendor-premises :flawed))
+            (fixed  (%vendor-premises :fixed)))
+        ;; 欠陥あり: 仮想化基盤とバックアップの両方に到達でき、管理者の資格情報も使える
+        (is (%proved-by-forward-chaining-p
+              (clause (list (%atom 'on 'HYPERVISOR) (%atom 'on 'BACKUP) (%atom 'owns 'DOMADMIN)))
+              flawed))
+        ;; 修正後: 業務サーバには到達できるが、仮想化基盤には到達できない
+        (is (%proved-by-forward-chaining-p
+              (clause (list (%atom 'on 'VPNGW) (%atom 'on 'FILESRV)))
+              fixed))
+        (is (%not-derivable-by-forward-chaining-p
+              (clause (list (%atom 'on 'FILESRV) (%atom 'on 'HYPERVISOR)))
+              fixed))
+        ;; 導けないリテラルが、連言のどの位置にあっても同じ
+        (is (%not-derivable-by-forward-chaining-p
+              (clause (list (%atom 'on 'HYPERVISOR) (%atom 'on 'FILESRV)))
+              fixed))))
+
+(test clover.tests.forward-chaining.prove.vendor.agrees-with-resolution
+      ;; 5つの問いで、prove(前向き連鎖)の答えと、導出を直接呼んだ答えが一致する。
+      (dolist (query '((:flawed HYPERVISOR) (:flawed BACKUP)
+                       (:fixed HYPERVISOR) (:fixed BACKUP) (:fixed FILESRV)))
+        (destructuring-bind (design host) query
+          (let ((premises (%vendor-premises design))
+                (target (%fact 'on host)))
+            (destructuring-bind (status engine) (%prove target premises 10)
+              (let ((by-resolution (resolution-status target premises 10)))
+                (is (eq :forward-chaining engine))
+                (is (not (eq :timeout status)))
+                (is (not (eq :timeout by-resolution)))
+                (is (eq (eq :proved status) (eq :proved by-resolution)))))))))
+
+(test clover.tests.forward-chaining.prove.confluence
+      ;; 合流モデル20段: T0(M) は証明でき、T0(K) は証明できない。どちらも1秒以内。
+      ;; 後ろ向きの探索では、10段で展開が4,093回になり、20段は止まらなかった。
+      (let ((premises (%confluence-premises 20)))
+        (is (%proved-by-forward-chaining-p (%fact 'T0 'M) premises))
+        (is (%not-derivable-by-forward-chaining-p (%fact 'T0 'K) premises))))
+
+(test clover.tests.forward-chaining.prove.random.all-queries-agree
+      ;; 乱数問題の 13,876 問を、1問ずつ prove に通す。全問で前向き連鎖が選ばれ、
+      ;; 「:proved かどうか」が正解と一致し、時間切れが0件(タスク8の「通すべきテスト」)。
+      ;; 後ろ向きの探索では、導けない問いのうち9問が2秒で止まらなかった。
+      (let ((provable 0)
+            (unprovable 0)
+            (other-engine nil)
+            (timeouts nil)
+            (wrong nil))
+        (loop :for (number query expected target premises)
+                :in (clover.tests.resolution.false-unknown::%random-problems)
+              :do (destructuring-bind (status engine) (%prove target premises 10)
+                    (if expected (incf provable) (incf unprovable))
+                    (unless (eq :forward-chaining engine)
+                      (push (list number query engine) other-engine))
+                    (cond ((eq :timeout status)
+                           (push (list number query) timeouts))
+                          ((not (eq expected (eq :proved status)))
+                           (push (list number query expected status) wrong)))))
+        (flet ((report (label items)
+                 (when items
+                   (format t "~&[forward-chaining via prove: ~A] ~D件:~%" label (length items))
+                   (dolist (item (subseq items 0 (min 20 (length items))))
+                     (format t "~&    ~S~%" item)))))
+          (report "engine is not :forward-chaining" other-engine)
+          (report "timeout" timeouts)
+          (report "wrong answers" wrong))
+        ;; 問題を読めずに空振りで通ることを防ぐ
+        (is (= 3876 provable))
+        (is (= 10000 unprovable))
+        (is (null other-engine))
+        (is (null timeouts))
         (is (null wrong))))

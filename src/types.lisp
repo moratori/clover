@@ -206,7 +206,7 @@
   '(member :proved :disproved :unknown :timeout))
 
 (deftype prove-engine ()
-  '(member :resolution :rewriting :none))
+  '(member :resolution :forward-chaining :rewriting :none))
 
 
 (defstruct term)

@@ -24,15 +24,17 @@
 ;;;;   T/F の正解は、最小モデルの計算と、その独立した検査(導ける問いには導出が
 ;;;;   あること、導けない問いには反例モデルがあること)で裏付けてある。
 ;;;;
-;;;; 判定は prove の status で行う(:proved / :unknown = 探索が尽きて停止 /
-;;;; :timeout = 制限時間内に停止せず)。
+;;;; 判定は、導出を直接呼んだ結果で行う(:proved / :unknown = 探索が尽きて停止 /
+;;;; :timeout = 制限時間内に停止せず)。prove は通さない。prove は、このファイルの
+;;;; 問いの多くを前向き連鎖に振り分けるので、導出の試験にならないため
+;;;; (tests/test-util.lisp の resolution-status を参照)。
 
 (defpackage clover.tests.resolution.false-unknown
   (:use :cl
         :clover.types
         :1am)
-  (:import-from :clover.clover
-                :prove)
+  (:import-from :clover.tests.util
+                :resolution-status)
   (:import-from :clover.parser
                 :parse-premise-logical-expression))
 (in-package :clover.tests.resolution.false-unknown)
@@ -66,8 +68,10 @@
   (clause (list (literal nil predicate (mapcar #'constant constant-names)))))
 
 (defun %status (target premises timeout)
-  (prove-result.prove-status
-    (prove (prove-input target (clause-set premises) nil timeout nil))))
+  ;; prove の振り分けを通さず、導出を直接呼ぶ(tests/test-util.lisp)。
+  ;; prove を通すと、このファイルの問いの多くは前向き連鎖で答えが出て、
+  ;; 導出の試験にならない。
+  (resolution-status target premises timeout))
 
 
 ;;; ======================================================================

@@ -18,15 +18,17 @@
 ;;;;     (各テストのコメントに、当時止まらなかった並びを記録してある)。
 ;;;;     失敗時は、止まらなかった並びを標準出力に列挙する。
 ;;;;
-;;;; 判定は prove の status で行う(:unknown = 探索が尽きて停止、
-;;;; :timeout = 制限時間内に停止せず)。
+;;;; 判定は、導出を直接呼んだ結果で行う(:unknown = 探索が尽きて停止、
+;;;; :timeout = 制限時間内に停止せず)。prove は通さない。prove は、このファイルの
+;;;; 問いの一部を前向き連鎖に振り分けるので、導出の試験にならないため
+;;;; (tests/test-util.lisp の resolution-status を参照)。
 
 (defpackage clover.tests.resolution.literal-selection
   (:use :cl
         :clover.types
         :1am)
-  (:import-from :clover.clover
-                :prove))
+  (:import-from :clover.tests.util
+                :resolution-status))
 (in-package :clover.tests.resolution.literal-selection)
 
 
@@ -56,8 +58,10 @@
   (clause (append body (list head))))
 
 (defun %status (target premises timeout)
-  (prove-result.prove-status
-    (prove (prove-input target (clause-set premises) nil timeout nil))))
+  ;; prove の振り分けを通さず、導出を直接呼ぶ(tests/test-util.lisp)。
+  ;; prove を通すと、このファイルの問いの多くは前向き連鎖で答えが出て、
+  ;; 導出の試験にならない。
+  (resolution-status target premises timeout))
 
 (defun %statuses-by-ordering (literals make-target make-premises timeout)
   "literals の全順列それぞれについて (順列 . status) を返す。"

@@ -18,15 +18,17 @@
 ;;;;   - それ以外 … タスク4の完了条件。直す前は失敗する。
 ;;;;
 ;;;; モードは prepare-resolution の戻り値の clause-set.resolution-mode で見る。
-;;;; 答えは prove の status で見る(:proved / :unknown = 探索が尽きて停止 /
-;;;; :timeout = 制限時間内に停止せず)。
+;;;; 答えは、導出を直接呼んだ結果で見る(:proved / :unknown = 探索が尽きて停止 /
+;;;; :timeout = 制限時間内に停止せず)。prove は通さない。prove は、このファイルの
+;;;; 問いの一部を前向き連鎖に振り分けるので、導出の試験にならないため
+;;;; (tests/test-util.lisp の resolution-status を参照)。
 
 (defpackage clover.tests.resolution.mode-decision
   (:use :cl
         :clover.types
         :1am)
-  (:import-from :clover.clover
-                :prove)
+  (:import-from :clover.tests.util
+                :resolution-status)
   (:import-from :clover.resolution
                 :prepare-resolution))
 (in-package :clover.tests.resolution.mode-decision)
@@ -52,8 +54,10 @@
   (clause (list (literal nil predicate (mapcar #'constant constant-names)))))
 
 (defun %status (target premises timeout)
-  (prove-result.prove-status
-    (prove (prove-input target (clause-set premises) nil timeout nil))))
+  ;; prove の振り分けを通さず、導出を直接呼ぶ(tests/test-util.lisp)。
+  ;; prove を通すと、このファイルの問いの多くは前向き連鎖で答えが出て、
+  ;; 導出の試験にならない。
+  (resolution-status target premises timeout))
 
 (defun %mode (target premises)
   ;; prove と同じ形で節集合を作る: 問い(肯定形)の各リテラルの符号を反転した節を

@@ -13,6 +13,7 @@
                 :call-with-budget
                 )
   (:import-from :clover.equality
+                :clause=
                 :term=
                 :term/=)
   (:import-from :clover.canonicalization
@@ -28,6 +29,9 @@
                 :prepare-resolution)
   (:import-from :clover.opener
                 :opener)
+  (:import-from :clover.forward-chaining
+                :forward-chaining
+                )
   (:export
     :prove
     :start-resolution
@@ -125,6 +129,22 @@
       (if foundp :proved :unknown)
       node)))
 
+(defmethod %prove-forward-chaining ((target clause) (clause-set clause-set))
+  (let* ((generated 
+           (forward-chaining clause-set))
+         (generated-clauses
+           (clause-set.clauses generated)))
+    (values
+      (if (every 
+            (lambda (x) 
+              (find (clause (list x)) generated-clauses :test #'clause=))
+            (clause.literals target))
+          :proved
+          :unknown ;; 本来、この証明方の場合はより厳しく :disproved を返してもいいが、前提が矛盾している場合は、何でも証明できるべきだが、その場合誤った応答になってしまうため、わざと広めにunknownにしている。
+        )
+      nil ;; todo: 履歴を実装する
+      )))
+
 (defmethod prove ((prove-input prove-input))
   (let* ((target 
          ;; 証明したい式そのもの。
@@ -182,6 +202,21 @@
                                (%prove-equation target-equation completed)))
                          (values st info completed ordering)))))
 
+                ;; 前向き
+                ((and (typep target 'clause) (typep premises 'clause-set)
+                      (can-forward-chaining-p premises)
+                      (every #'positive-literal-p (clause.literals target))
+                      (ground-p target)
+                      (not-use-function-p target))
+                 (setf engine :forward-chaining)
+                 (multiple-value-bind (st info)
+                     (call-with-budget 
+                       deadline nil
+                       (lambda ()
+                         (%prove-forward-chaining target premises)))
+                   (values st info nil nil)))
+
+                ;; 従来の探索型の導出
                 ((and (typep target 'clause) (or (typep premises 'clause-set) (null premises)))
                  (setf engine :resolution)
                  (let* ((negation
